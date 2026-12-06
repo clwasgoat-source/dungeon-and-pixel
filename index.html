@@ -74,6 +74,12 @@ for(const[id,n,h,a,c,sk,kind,v,d]of[
  [52,'크라켄',1.3,0.9,'#a0508a','심연의 촉수','vamp',7,'준 피해의 7% 회복'],
  [41,'타락 천사',0.9,1.05,'#c8c0e8','타락한 후광','dodge',18,'공격 18% 회피'],
  [51,'베헤모스',1.35,0.9,'#7a5a3a','대지의 육체','thorn',45,'받은 피해의 45% 반사'],
+ [27,'태엽 인형',.9,1,'#c9a24a','정교한 태엽','dodge',10,'공격 10% 회피'],
+ [76,'마법 갑옷',1.3,.9,'#6a8fd0','마력 장갑','thorn',12,'받은 피해의 12% 반사'],
+ [75,'감시자의 눈',.8,1.2,'#d04a6a','꿰뚫는 시선','crit',10,'치명타 확률 +10%'],
+ [37,'해골 궁수',.85,1.15,'#cfc9a8','뼈 화살','crit',8,'치명타 확률 +8%'],
+ [36,'해골 마법사',.85,1.1,'#9a7ae0','저주의 마력','mana',3,'매 턴 마나 +3 추가 회복'],
+ [34,'마나 정령',.9,1.05,'#6fd0ff','마나의 파동','mana',2,'매 턴 마나 +2 추가 회복'],
  [35,'미믹',1.3,1.1,'#b5793a','보물 상자','',0,'일회용'],
  [19,'독버섯',1.4,.8,'#b06ac9','포자 회복','regen',1,'3턴마다 체력 1 회복'],
  [18,'흡혈 박쥐',.75,1.2,'#8a5a9e','피의 송곳니','vamp',2,'준 피해의 2% 회복'],
@@ -86,7 +92,7 @@ for(const[id,n,h,a,c,sk,kind,v,d]of[
  [11,'마왕 기사',1.1,.95,'#7a45d0','영혼 흡수','vamp',8,'준 피해의 8% 회복']]){const b=M[id%10];M[id]={...b,n,c,sk,d,cd:0,bonus:[kind,v],hp:Math.round(b.hp*h),a:Math.round(b.a*a)}}
 const SPAWN=[,{9:85,8:15},{9:14.5,8:80,7:5,6:.5},{7:65,6:35},{7:15,6:75,5:10},{4:10,5:27,6:36,7:18,8:7.2,9:1.8},{3:3,4:17,5:40,6:40},{2:3,3:7,4:80,5:10},{2:10,3:60,4:30},{1:3,2:30,3:67},{1:10,2:90}];
 const MAT=['나무','구리','강철','미스릴','오리하르콘','성은 아다만티움'];
-const PRICE=[30,150,600,1800,35000,150000],WA=[3,7,13,22,50,85],AD=[1,2,5,9,22,36],AH=[4,15,34,68,170,290];
+const PRICE=[30,150,600,1800,18000,70000],WA=[3,7,13,22,50,85],AD=[1,2,5,9,22,36],AH=[4,15,34,68,170,290];
 const fresh=()=>({neck:0,gold:0,w:0,a:0,pot:2,cls:null,name:'',mimic:0,numv:2,wk:'sword',ng:{},gear:{},sh:0,he:0,bo:0,items:{},elix:{},kills:{},lords:{},req:[],dup:{},lv:1,xp:0,corpse:{},num:[],neq:[],own:[],eq:[],max:1,hp:50,win:false});
 const MAXCH=6;
 function norm(x){const c={...fresh(),...x};
@@ -110,21 +116,22 @@ const $=id=>document.getElementById(id),R=n=>Math.random()*n|0,has=g=>S.eq.inclu
 const say=m=>{logs.unshift(m);logs.length=Math.min(logs.length,8)};
 const CLS={
  war:{n:'전사',d:'체력과 방어가 높음',hp:80,a:5,df:3,sp:['분쇄 일격',5,'바로 옆 가장 약한 적 하나에게 2.6배']},
- rog:{n:'도적',d:'치명타 20%, 회피 10%',hp:55,a:7,df:1,sp:['급소 찌르기',5,'2.2배, 예고 중인 적에게는 4배']},
- mag:{n:'마법사',d:'체력은 낮지만 멀리서 공격',hp:45,a:7,df:0,sp:['마력탄',5,'4칸 안의 가장 가까운 적에게 1.7배']}};
+ rog:{n:'쉴더',d:'방패만 장착 가능, 받는 피해 15% 감소, 높은 방어',hp:75,a:4,df:5,sp:['방패 강타',5,'바로 옆 가장 약한 적에게 2.4배, 1턴 기절']},
+ mag:{n:'마법사',d:'공격력 대신 최대 마나에 비례해 피해를 줌, 멀리서 공격',hp:45,a:0,df:0,sp:['마력탄',5,'4칸 안의 가장 가까운 적에게 1.7배']}};
 // 행동: 이름, 기력 소모, 설명
 const ACT={slash:['베기',0,'1배, 기력 +2'],push:['밀쳐내기',4,'0.3배, 밀고 예고 취소. 수호자·1등급은 50%',5],
- poison:['독칼',3,'0.8배, 5턴간 중독 피해',3],hide:['그림자 숨기',5,'3턴 은신, 은신 중 첫 공격 2.5배',10],
+ poison:['독칼',3,'0.8배, 5턴간 중독 피해',3],hide:['그림자 숨기',5,'3턴 은신, 은신 중 첫 공격 2.5배',10],wall:['철벽',4,'3턴간 받는 피해 60% 감소',8],mend:['방어 재정비',5,'체력 25% 회복, 다음 공격 +50%',10],
  fire:['화염구',12,'4칸 안의 적과 그 주변에 1.4배',4],frost:['서리 파동',10,'2칸 안 적 0.5배, 1턴 빙결',8],charge:['돌진',4,'4칸 안의 적에게 달려가 1.8배, 1턴 기절',5],roar:['전투 함성',3,'4턴간 공격 +40%, 체력 10% 회복',9],
  arcane:['비전 폭발',25,'3칸 안의 모든 적에게 2.4배',10],blink:['점멸',8,'먼 곳으로 순간이동, 2턴 은신',7],guard:['방어 태세',0,'피해 75% 감소, 기력 +4, 다음 공격 +50%']};
-const EXTRA={rog:['poison','hide'],mag:['arcane','blink']};
+const EXTRA={rog:['wall','mend'],mag:['arcane','blink']};
 const dist=m=>Math.abs(m.x-D.x)+Math.abs(m.y-D.y);
 const cl=()=>CLS[S.cls||'war'];
 const adj=()=>D.mon.filter(m=>Math.max(Math.abs(m.x-D.x),Math.abs(m.y-D.y))==1);
 const front=()=>D.mon.filter(m=>Math.abs(m.x-D.x)+Math.abs(m.y-D.y)==1).sort((a,b)=>(b.charge||0)-(a.charge||0)||a.hp-b.hp);
 const MPC={sp:5,fire:12,frost:10,arcane:25,blink:8};
 const mpOf=id=>S.cls=='mag'&&MPC[id]||0;
-const maxMp=()=>S.cls=='mag'?30+S.lv*6+(S.w&&S.wk=='hammer'?S.w*12:0)+worn().filter(n=>item(n).mage).length*40+(S.req.includes(2)?30:0):0;
+const maxMp=()=>S.cls=='mag'?30+S.lv*6+(S.w&&S.wk=='hammer'?S.w*12:0)+worn().filter(n=>item(n).mage).length*40+(S.req.includes(2)?30:0):30+S.lv*4;
+const skMp=q=>Math.round(8+q[3]*1.5),esMp=q=>Math.round(5+q[3]*1.2);
 function act(id){
  if(!D)return;const cost=id=='sp'?cl().sp[1]:ACT[id][1],mp=mpOf(id);if(mp?D.mp<mp:D.sta<cost){say(mp?'마나가 부족합니다.':'기력이 부족합니다.');return render()}
  if(D.cd[id]>0)return;const wait=ACT[id]?.[3];
@@ -132,8 +139,10 @@ function act(id){
  let t;const boost=D.boost?1.5:1;
  if(id=='roar'){D.sta-=cost;D.cd.roar=wait+1;D.rageT=Math.max(D.rageT||0,5);S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*.1));add('ring',D.x,D.y,{c:'#ff8a5a',r:30});say('【전투 함성】 사기가 오릅니다!');return endTurn()}
  if(id=='blink'){const p=spot();if(!p){say('이동할 곳이 없습니다.');return render()}D.mp-=mpOf(id);D.cd.blink=wait+1;add('ring',D.x,D.y,{c:'#9a8cff',r:24});D.x=p[0];D.y=p[1];D.hide=3;add('ring',D.x,D.y,{c:'#9a8cff',r:24});say('【점멸】 먼 곳으로 순간이동합니다.');return endTurn()}
+ if(id=='wall'){D.sta-=cost;D.cd.wall=wait+1;D.wallT=4;add('ring',D.x,D.y,{c:'#e6bc55',r:26});say('【철벽】 방패를 굳게 세웁니다.');return endTurn()}
+ if(id=='mend'){D.sta-=cost;D.cd.mend=wait+1;D.boost=true;S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*.25));add('ring',D.x,D.y,{c:'#7ee08a',r:26});say('【방어 재정비】 자세를 가다듬고 체력을 회복합니다.');return endTurn()}
  if(id=='guard'){add('ring',D.x,D.y,{c:'#e6bc55',r:8});D.guard=true;D.boost=true;D.sta=Math.min(10,D.sta+4);say('방어 태세를 취합니다.');fire('guard');return endTurn()}
- if(id=='sp'&&S.cls=='war')t=adj().sort((a,b)=>a.hp-b.hp).slice(0,1);
+ if(id=='sp'&&(S.cls=='war'||S.cls=='rog'))t=adj().sort((a,b)=>a.hp-b.hp).slice(0,1);
  else if(id=='charge'){const c=D.mon.filter(m=>dist(m)<=4).sort((a,b)=>dist(a)-dist(b))[0];t=[];if(c){if(Math.max(Math.abs(c.x-D.x),Math.abs(c.y-D.y))>1){const cells=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]].map(([a,b])=>[c.x+a,c.y+b]).filter(p=>free(p[0],p[1])).sort((a,b)=>Math.abs(a[0]-D.x)+Math.abs(a[1]-D.y)-Math.abs(b[0]-D.x)-Math.abs(b[1]-D.y));if(!cells.length){say('다가갈 수 없습니다.');return render()}add('ring',D.x,D.y,{c:'#ff8a5a',r:20});D.x=cells[0][0];D.y=cells[0][1]}t=[c]}}
  else if(id=='arcane'){t=D.mon.filter(m=>dist(m)<=3);if(t.length)add('ring',D.x,D.y,{c:'#b58cff',r:70})}
  else if(id=='sp'&&S.cls=='mag')t=D.mon.map(m=>[Math.abs(m.x-D.x)+Math.abs(m.y-D.y),m]).filter(q=>q[0]<=4).sort((a,b)=>a[0]-b[0]).slice(0,1).map(q=>q[1]);
@@ -143,27 +152,27 @@ function act(id){
  if(!t.length){say('공격할 수 있는 적이 없습니다.');return render()}
  if(mp)D.mp-=mp;else D.sta-=cost;D.boost=false;if(wait)D.cd[id]=wait+1;if(id=='slash'){D.sta=Math.min(10,D.sta+2);if(S.cls=='mag')D.mp=Math.min(maxMp(),D.mp+2)}
  say(`【${id=='sp'?cl().sp[0]:ACT[id][0]}】`);
- if(id=='sp'&&S.cls=='war')add('ring',D.x,D.y,{c:'#5fa8ff',r:34});
+ if(id=='sp'&&(S.cls=='war'||S.cls=='rog'))add('ring',D.x,D.y,{c:'#5fa8ff',r:34});
  for(const m of t){
   if(id=='sp'&&S.cls=='mag')add('bolt',D.x,D.y,{tx:m.x,ty:m.y});
-  const mult={slash:1,push:.3,poison:.8,fire:1.4,frost:.5,charge:1.8,arcane:2.4}[id]||(S.cls=='war'?2.6:S.cls=='mag'?1.7:m.charge||m.cast?4:2.2);
+  const mult={slash:1,push:.3,poison:.8,fire:1.4,frost:.5,charge:1.8,arcane:2.4}[id]||(S.cls=='war'?2.6:S.cls=='rog'?2.4:S.cls=='mag'?1.7:2.2);
   hit(m,mult*boost);
   if(id=='slash'&&has(5)&&m.hp>0&&Math.random()<.1)hit(m,1);
   if(id=='push'&&m.hp>0){const a=Math.sign(m.x-D.x),b=Math.sign(m.y-D.y);if(free(m.x+a,m.y+b)){m.x+=a;m.y+=b}if(!(m.boss||m.lord||m.g==1)||Math.random()<.5){m.stun=1;m.charge=0;m.cast=0}else say(`${M[m.id].n}은(는) 버텨냈습니다!`)}
   if(id=='poison'&&m.hp>0){m.poison=5;m.pdmg=Math.max(1,Math.round(me().a*.3))}
-  if((id=='frost'||id=='charge')&&m.hp>0){m.stun=1;m.charge=0;m.cast=0}
+  if((id=='frost'||id=='charge'||(id=='sp'&&S.cls=='rog'))&&m.hp>0){m.stun=1;m.charge=0;m.cast=0}
  }
  endTurn()
 }
 const XP={9:3,8:5,7:9,6:15,5:25,4:42,3:70,2:120,1:600},MAXLV=10;
 const need=l=>[200, 649, 1289, 2108, 3087, 4206, 5464, 6853, 8370][l-1]||0,slots=()=>Math.min(S.lv,9);
-function gain(v){if(S.lv>=MAXLV)return;S.xp+=v;while(S.lv<MAXLV&&S.xp>=need(S.lv)){S.xp-=need(S.lv);S.lv++;let m=`▲ 레벨 ${S.lv}! 체력+12 공격+2 방어+1`;
+function gain(v){if(S.lv>=MAXLV)return;S.xp+=v;while(S.lv<MAXLV&&S.xp>=need(S.lv)){S.xp-=need(S.lv);S.lv++;let m=`▲ 레벨 ${S.lv}! 체력+12 ${S.cls=='mag'?'마나+6':'공격+2'} 방어+1`;
   if(S.lv<=9){m+=`, 정수칸 ${slots()}칸`;const g=S.own.filter(g=>!S.eq.includes(g)).sort((a,b)=>a%10-b%10)[0];if(g){S.eq.push(g);m+=` (${M[g].n} 정수 자동 장착)`}}
   S.hp=me().hp;say(m);if(D)add('ring',D.x,D.y,{c:'#ffd34d',r:40}),add('num',D.x,D.y,{v:'LEVEL UP',c:'#ffd34d',big:true},300)}
  if(S.lv>=MAXLV)S.xp=0}
 // 방어력은 비율 감소, 최대 40%
 const block=(d,a)=>Math.min(.25,d/(d+a*5));
-function me(){const up=S.lv-1,boost=typeof D!='undefined'&&D&&D.rageT?1.5:1;let hp=cl().hp+up*12,a=cl().a+up*2,d=cl().df+up;a+=watk();if(S.a){d+=AD[S.a-1];hp+=AH[S.a-1]}if(S.w&&S.wk=='shield')d+=SH[S.w-1];if(S.he)hp+=HE[S.he-1];for(const g of S.eq){const e=M[g].es;hp+=e[0];a+=e[1];d+=e[2]}for(const n of worn())for(const[k,v]of item(n).t){if(k=='a')a+=v;if(k=='d')d+=v;if(k=='hp')hp+=v}hp+=rv('hp');a+=rv('a');d+=rv('d');hp=Math.round(hp*(1+nv('php')/100));a=Math.round(a*(1+nv('pa')/100)*boost);d=Math.round(d*(1+nv('pd')/100));return{hp,a,d}}
+function me(){const up=S.lv-1,boost=typeof D!='undefined'&&D&&D.rageT?1.5:1;let hp=cl().hp+up*12,a=S.cls=='mag'?0:cl().a+up*2,d=cl().df+up;if(S.cls!='mag')a+=watk();if(S.a){d+=AD[S.a-1];hp+=AH[S.a-1]}if(S.w&&S.wk=='shield')d+=SH[S.w-1];if(S.he)hp+=HE[S.he-1];for(const g of S.eq){const e=M[g].es;hp+=e[0];a+=e[1];d+=e[2]}for(const n of worn())for(const[k,v]of item(n).t){if(k=='a')a+=v;if(k=='d')d+=v;if(k=='hp')hp+=v}hp+=rv('hp');a+=rv('a');d+=rv('d');if(S.cls=='mag')a+=Math.round(maxMp()*.45);hp=Math.round(hp*(1+nv('php')/100));a=Math.round(a*(1+nv('pa')/100)*boost);d=Math.round(d*(1+nv('pd')/100));return{hp,a,d}}
 // 넘버스: 번호가 같으면 항상 같은 아이템, 번호가 낮을수록 강함
 const KIND={a:['공격',60],d:['방어',35],hp:['최대 체력',300],crit:['치명타(2배) 확률%',30],vamp:['흡혈%',12],dodge:['회피%',15],gold:['마석 판매가%',60],luck:['',0],thorn:['받은 피해 반사%',50],regen:['3턴마다 회복',18],
  pa:['공격 증가%',25],pd:['방어 증가%',30],php:['최대 체력 증가%',25],xp:['경험치 증가%',80],boss:['강적(군주·수호자·1등급) 피해%',50],double:['추가타 확률%',25],sta:['추가 기력 회복 확률%',60],kheal:['처치 시 체력 회복%',15],dr:['받는 피해 감소%',15],stone:['마석 추가 획득 확률%',60]};
@@ -183,11 +192,11 @@ function tierRaw(i,type,w){return type=='방패'?[['a',Math.round(w*.6)],['d',SH
 function topBase(n,type,p){const m=1.1+1.0*(199-n)/198,o=new Map(base(type,p));for(const[k,v]of tierBase(5,type))o.set(k,Math.max(o.get(k)||0,Math.round(v*m)));return[...o]}
 function base(type,p){const v=(a,b)=>Math.round(a+b*p);return type=='방패'?[['a',v(8,60)],['d',v(8,35)]]:type=='지팡이'?[['a',v(18,130)]]:GSLOT[type]=='w'?[['a',v(15,110)]]:type=='갑옷'?[['d',v(5,35)],['hp',v(40,260)]]:[['hp',v(30,250)]]}
 const worn=()=>[...S.neq,...Object.values(S.ng).filter(Boolean)];
-function wearNum(n){const it=item(n),k=it.slot,o=me().hp,on=S.ng[k]==n;if(it.mage&&S.cls!='mag'){say('마법사 전용 장비입니다.');return render()}if(on)delete S.ng[k];else{S.ng[k]=n;S[k]=0}S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));say(`No.${n} ${it.name} ${on?'해제':'장착'}`);done()}
+function wearNum(n){const it=item(n),k=it.slot,o=me().hp,on=S.ng[k]==n;if(it.mage&&S.cls!='mag'){say('마법사 전용 장비입니다.');return render()}if(S.cls=='rog'&&it.nsh){say('쉴더는 방패만 장착할 수 있습니다.');return render()}if(on)delete S.ng[k];else{S.ng[k]=n;S[k]=0}S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));say(`No.${n} ${it.name} ${on?'해제':'장착'}`);done()}
 const once=n=>n%7==0&&!LEG[n];
 // 장착 중이던 번호가 일회용이 되었으면 해제 (정의 이후에 실행)
 for(const c of C.list)c.neq=c.neq.filter(n=>!once(n));
-function fixGearNums(){for(const c of C.list){if(c.cls!='mag'){c.req=(c.req||[]).filter(f=>f!=2);if(c.wk=='hammer'){c.w=0;c.wk='sword'}if(c.ng.w&&item(c.ng.w).mage){c.ng={...c.ng};delete c.ng.w}}}for(const c of C.list)c.neq=c.neq.filter(n=>{const k=item(n).slot;if(!k)return true;if(!c.ng[k]&&!c[k])c.ng={...c.ng,[k]:n};return false})}
+function fixGearNums(){for(const c of C.list){if(c.cls=='rog'){if(c.wk!='shield'){c.w=0;c.wk='sword'}if(c.ng.w&&item(c.ng.w).nsh){c.ng={...c.ng};delete c.ng.w}}if(c.cls!='mag'){c.req=(c.req||[]).filter(f=>f!=2);if(c.wk=='hammer'){c.w=0;c.wk='sword'}if(c.ng.w&&item(c.ng.w).mage){c.ng={...c.ng};delete c.ng.w}}}for(const c of C.list)c.neq=c.neq.filter(n=>{const k=item(n).slot;if(!k)return true;if(!c.ng[k]&&!c[k])c.ng={...c.ng,[k]:n};return false})}
 // 일회용 효과: [이름, 설명(p=강함 0~1), 마을에서 사용 가능, 실행]
 const ONCE=[
  ['성자의 눈물',p=>'체력·기력·재사용 대기 전부 회복',0,p=>{S.hp=me().hp;D.sta=10;D.mp=maxMp();D.cd={};D.dot=null}],
@@ -225,14 +234,13 @@ function item(n){if(cache[n])return cache[n];
  const li=t.findIndex(x=>x[0]=='luck');if(li>=0){const alt=['crit','vamp','dodge','double','thorn','boss','dr','xp','pa'];for(let i=0;i<9;i++){const k=alt[(n+i)%9];if(!t.some(x=>x[0]==k)){t[li]=[k,Math.max(1,Math.round(KIND[k][1]*p))];break}}}
  // 1~10번은 모두 무기
  const lt=LEGT[n],slot=lt?GSLOT[lt]:leg?undefined:GSLOT[type];if(slot)for(const[k,v]of(n>=200?tierBase(n>=600?4:5,lt||type):topBase(n,lt||type,p))){const q=t.find(x=>x[0]==k);if(q)q[1]+=v;else t.push([k,v])}
- const mage=!!slot&&(lt||type)=='지팡이';return cache[n]={name:mage?name+' [마법사 전용]':name,t,slot,grade,mage,text:(mage?'최대 마나 +40, ':'')+t.map(([k,v])=>KIND[k][0]+' +'+v).join(', ')}}
+ const mage=!!slot&&(lt||type)=='지팡이',nsh=slot=='w'&&(lt||type)!='방패';return cache[n]={name:mage?name+' [마법사 전용]':name,t,slot,grade,mage,nsh,text:(mage?'최대 마나 +40, ':'')+t.map(([k,v])=>KIND[k][0]+' +'+v).join(', ')}}
 // 넘버스 고유 특성: 번호마다 발동 조건 × 효과 × 수치 × 설명이 정해짐
 const TRIG={atk:['공격할 때',s=>8+17*s],kill:['적을 처치하면',s=>20+50*s],hurt:['공격받으면',s=>10+25*s],low:['체력 35% 미만에서 공격하면',s=>15+35*s],turn:['일정 턴마다',s=>100],
  crit:['치명타가 터지면',s=>25+50*s],dodge:['회피에 성공하면',s=>30+60*s],guard:['방어 태세를 취하면',s=>30+60*s],enter:['층에 들어서면',s=>100],full:['체력이 가득할 때 공격하면',s=>25+60*s]};
 const near1=()=>D.mon.filter(m=>dist(m)<=3).sort((a,b)=>dist(a)-dist(b))[0];
 function zap(m,mult,c){const v=Math.min(m.hp,Math.max(1,Math.round(me().a*mult)));m.hp-=v;add('ring',m.x,m.y,{c,r:18});add('num',m.x,m.y,{v,c},150);if(m.hp<=0)die(m)}
 const EFF={
- bolt:['낙뢰',s=>.4+1.2*s,v=>`3칸 안의 가장 가까운 적에게 공격력의 ${Math.round(v*100)}% 번개`,v=>{const m=near1();if(m)zap(m,v,'#ffe45c');return!!m}],
  heal:['생명의 샘',s=>2+8*s,v=>`체력 ${Math.round(v)}% 회복`,v=>{S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*v/100));return true}],
  sta:['활력',s=>Math.round(1+3*s),v=>`기력 +${v}`,v=>{D.sta=Math.min(10,D.sta+v);return true}],
  gold:['황금비',s=>Math.round(10+60*s),v=>`골드 (${v}×층) 획득`,v=>{S.gold+=v*D.f;return true}],
@@ -274,6 +282,7 @@ const OP={
  b:{d:()=>'다음 공격 +50%',f:()=>{D.boost=true}},
  v:{d:()=>'먼 곳으로 이동',f:()=>{const p=spot();if(p){D.x=p[0];D.y=p[1];D.vx=undefined}}},
  z:{d:()=>'출혈·화상 제거',f:()=>{D.dot=null}},
+ m:{d:v=>`마나 ${v}% 회복`,f:(t,v)=>{D.mp=Math.min(maxMp(),D.mp+Math.ceil(maxMp()*v/100))}},
  g:{d:n=>`골드 (${n}×층) 획득`,f:(t,n)=>{S.gold+=n*D.f}}};
 
 for(const line of `11|쌍월참|t 3 380 2;y 2|8
@@ -357,15 +366,16 @@ function mkSkill(name,spec,cd){const ops=spec.split(';').map(x=>{const[k,...v]=x
 const reach=m=>Math.max(Math.abs(m.x-D.x),Math.abs(m.y-D.y));
 const skillNums=()=>[...new Set(worn())].filter(n=>WS[n]);
 function weaponSkill(n){
- const q=WS[n],key='n'+n;if(!D||!q||!skillNums().includes(n)||D.cd[key]>0)return;
+ const q=WS[n],key='n'+n;if(!D||!q||!skillNums().includes(n)||D.cd[key]>0)return;if(D.mp<skMp(q)){say('마나가 부족합니다.');return render()}
  const t=D.mon.filter(m=>reach(m)<=q[2]).sort((a,b)=>reach(a)-reach(b)||dist(a)-dist(b));
  if(q[2]&&!t.length&&!q[5]){say('사거리 안에 적이 없습니다.');return render()}
- const d=D;say(`✦ ${q[0]}!`);t.forEach(m=>add('ring',m.x,m.y,{c:'#ffd34d',r:22}));q[4](t);if(D!==d)return render();
+ const d=D;say(`✦ ${q[0]}!`);t.forEach(m=>add('ring',m.x,m.y,{c:'#ffd34d',r:22}));D.mp-=skMp(q);q[4](t);if(D!==d)return render();
  D.cd[key]=q[3]+1;endTurn()
 }
-const EKEY=['bolt','heal','sta','gold','freeze','poison','blast',null,'xp','cool'];
+const EKEY=[null,'heal','sta','gold','freeze','poison','blast',null,'xp','cool'];
 function trait(n){if(tcache[n])return tcache[n];
- if(WS[n]){const l=n*7%1000;return tcache[n]={t:null,name:WS[n][0],text:`${WS[n][1]} (대기 ${WS[n][3]}턴, 던전에서 버튼으로 사용)`,lore:`No.${n}. ${PLACE[l%40]}에서 ${DEED[l/40|0]}.`}}const i=n*37%100,t=Object.keys(TRIG)[i/10|0],e=EKEY[i%10]||Object.keys(EFF)[n%9],p=(.15+.85*(1-n/1000)**2)*(LEG[n]?1.3:1);
+ if(WS[n]){const l=n*7%1000;return tcache[n]={t:null,name:WS[n][0],text:`${WS[n][1]} (마나 ${skMp(WS[n])}, 대기 ${WS[n][3]}턴, 던전에서 버튼으로 사용)`,lore:`No.${n}. ${PLACE[l%40]}에서 ${DEED[l/40|0]}.`}}const i=n*37%100,t0=Object.keys(TRIG)[i/10|0],e=EKEY[i%10]||Object.keys(EFF)[n%8],p=(.15+.85*(1-n/1000)**2)*(LEG[n]?1.3:1);
+ const t=t0=='turn'&&(e=='poison'||e=='blast')?'atk':t0;
  const ch=Math.min(100,Math.round(TRIG[t][1](p))),v=EFF[e][1](p),period=Math.max(4,Math.round(14-8*p)),l=n*7%1000;
  const when=t=='turn'?`${period}턴마다`:TRIG[t][0];
  return tcache[n]={t,e,v,ch,period,name:EFF[e][0],text:`${when}${ch<100?` ${ch}% 확률로`:''} ${EFF[e][2](v)}`,lore:`No.${n}. ${PLACE[l%40]}에서 ${DEED[l/40|0]}.`}}
@@ -397,7 +407,7 @@ function neckPanel(e){
 }
 function useMimic(){if(!S.mimic)return;S.mimic--;const v=1000+R(2001);S.gold+=v;giveNum();say(`미믹 정수를 사용해 ${v}골드를 얻었습니다.`);save();render()}
 // 계층보구: 층 군주를 토벌하면 획득 (토벌 기록 S.lords 가 곧 보유 목록), 2개까지 장착
-const RELIC={1:['점액왕의 심장',{hp:120,regen:6}],2:['고블린 군주의 지팡이',{a:25,crit:8}],3:['해골 대제의 방패',{d:20,thorn:20}],4:['늑대왕의 대검',{a:35,vamp:5}],5:['패왕의 갑옷',{d:35,hp:200,thorn:15}],
+const RELIC={1:['점액왕의 심장',{hp:120,regen:6}],2:['고블린 군주의 지팡이',{a:25,crit:8}],3:['해골 대제의 방패',{d:20,thorn:20}],4:['마도 군주의 보주',{a:35,vamp:5}],5:['패왕의 갑옷',{d:35,hp:200,thorn:15}],
  6:['저주룡의 눈',{a:55,crit:15}],7:['심연의 망토',{hp:250,dodge:15}],8:['망령 황제의 홀',{a:70,vamp:8}],9:['해왕의 삼지창',{a:100,hp:300,regen:20}],10:['태초의 핵',{a:150,d:80,hp:800,crit:15}]};
 const RN={hp:['최대 체력',''],a:['공격',''],d:['방어',''],regen:['3턴마다 회복',''],crit:['치명타','%'],vamp:['흡혈','%'],thorn:['피해 반사','%'],dodge:['회피','%']};
 const rtext=f=>(f==2?'[마법사 전용] 최대 마나 +30, ':'')+Object.entries(RELIC[f][1]).map(([k,v])=>`${RN[k][0]} +${v}${RN[k][1]}`).join(', ');
@@ -406,7 +416,7 @@ const rv=k=>S.req.reduce((s,f)=>s+(RELIC[f][1][k]||0),0);
 const SH=[3,5,9,14,32,50],SHR=[2,3,4,6,10,13],HE=[10,22,45,80,185,330],BO=[2,3,4,5,10,13];
 const GEAR=[
  {key:'w',kind:'sword',name:'검',mul:1,text:i=>`공격 +${WA[i]}, 치명타 +${(i+1)*2}%`},
- {key:'w',kind:'hammer',name:'지팡이',mul:1.1,mage:true,text:i=>`[마법사 전용] 공격 +${Math.round(WA[i]*1.2)}, 강적 피해 +${(i+1)*4}%, 최대 마나 +${(i+1)*12}`},
+ {key:'w',kind:'hammer',name:'지팡이',mul:1.1,mage:true,text:i=>`[마법사 전용] 강적 피해 +${(i+1)*4}%, 최대 마나 +${(i+1)*12} (마나에 비례해 공격력 증가)`},
  {key:'w',kind:'shield',name:'방패',mul:.9,text:i=>`공격 +${Math.round(WA[i]*.6)}, 방어 +${SH[i]}, 받는 피해 -${SHR[i]}%`},
  {key:'a',name:'갑옷',mul:1,text:i=>`방어 +${AD[i]}, 체력 +${AH[i]}`},
  {key:'he',name:'투구',mul:.6,text:i=>`체력 +${HE[i]}`},
@@ -414,7 +424,7 @@ const GEAR=[
 const gid=g=>g.kind||g.key;
 const owns=(g,t)=>(S.gear[gid(g)]||[]).includes(t);
 const wearing=(g,t)=>S[g.key]==t&&(!g.kind||S.wk==g.kind);
-function equip(g,t){if(g.mage&&S.cls!='mag'){say('마법사 전용 장비입니다.');return render()}const o=me().hp,off_=wearing(g,t);S[g.key]=off_?0:t;if(!off_)delete S.ng[g.key];if(g.kind&&!off_)S.wk=g.kind;S.hp=Math.max(1,S.hp+me().hp-o);say(`${MAT[t-1]} ${g.name} ${off_?'해제':'장착'}`);done()}
+function equip(g,t){if(S.cls=='rog'&&g.key=='w'&&g.kind!='shield'){say('쉴더는 방패만 장착할 수 있습니다.');return render()}if(g.mage&&S.cls!='mag'){say('마법사 전용 장비입니다.');return render()}const o=me().hp,off_=wearing(g,t);S[g.key]=off_?0:t;if(!off_)delete S.ng[g.key];if(g.kind&&!off_)S.wk=g.kind;S.hp=Math.max(1,S.hp+me().hp-o);say(`${MAT[t-1]} ${g.name} ${off_?'해제':'장착'}`);done()}
 const watk=()=>S.w?Math.round(WA[S.w-1]*({hammer:1.2,shield:.6}[S.wk]||1)):0;
 const gv=k=>(k=='crit'&&S.w&&S.wk=='sword'?S.w*2:0)+(k=='boss'&&S.w&&S.wk=='hammer'?S.w*4:0)+(k=='dr'&&S.w&&S.wk=='shield'?SHR[S.w-1]:0)+(k=='dodge'&&S.bo?BO[S.bo-1]:0);
 // 소모품: [이름, 설명, 가격계수, 사용]  가격 = 계수 × 도달한 최고 층
@@ -442,18 +452,21 @@ const FBASE=[0,9,8,7,6,5,5,4,3,3,2];
 const lowGap=g=>typeof D!='undefined'&&D&&!D.rift?Math.max(0,g-FBASE[D.f]):0;
 const atkOf=m=>M[m.id].a*(m.am||1);
 function spawn(g,close,boss){let p=spot();if(close)for(const[a,b]of[[2,0],[-2,0],[0,2],[0,-2],[1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]])if(free(D.x+a,D.y+b)){p=[D.x+a,D.y+b];break}
- if(p){const v=D.f==2&&!D.rift&&GOB[g]?GOB[g]:[0,10,20,30,40,50].map(t=>t+g).filter(i=>M[i]&&i!=35);const id=g==5&&Math.random()<.01?35:v[R(v.length)];const hp=Math.round(M[id].hp*(boss?2.5:easy()?.8:(D.rift?.hp||1))*(1+.2*lowGap(g)));D.mon.push({g,id,am:1+.12*lowGap(g),x:p[0],y:p[1],hp,max:hp,boss});if(D.dread&&D.f==1&&!D.rift)awaken(D.mon.at(-1))}}
-function enter(f,rift,back){
+ if(p){const v=D.f==2&&!D.rift&&GOB[g]?GOB[g]:D.f==3&&!D.rift&&UND[g]?UND[g]:D.f==4&&!D.rift&&TOW[g]?TOW[g]:[0,10,20,30,40,50].map(t=>t+g).filter(i=>M[i]&&i!=35);const id=g==5&&Math.random()<.01?35:v[R(v.length)];const hp=Math.round(M[id].hp*(boss?2.5:easy()?.8:(D.rift?.hp||1))*(1+.2*lowGap(g)));D.mon.push({g,id,am:1+.12*lowGap(g),x:p[0],y:p[1],hp,max:hp,boss});if(D.dread&&D.f==1&&!D.rift)awaken(D.mon.at(-1))}}
+function enter(f,rift,back,sub=1){
  fx=[];
- const sea=f==6&&!rift;N=sea?41:29;
+ const sea=f==6&&!rift,duel=f==4&&!rift;N=sea?41:duel?13:29;
  const map=[...Array(N)].map(()=>Array(N).fill(0)),rooms=[];
- for(let i=0;i<(rift?.maze?22:sea?28:14);i++){const w=rift?.maze?1+R(2):rift?.open?6+R(4):3+R(4),h=rift?.maze?1+R(2):rift?.open?6+R(4):3+R(4),x=1+R(N-w-2),y=1+R(N-h-2);for(let j=y;j<y+h;j++)for(let k=x;k<x+w;k++)map[j][k]=1;
+ if(duel){for(let j=4;j<=8;j++)for(let k=3;k<=9;k++)map[j][k]=1;rooms.push([4,6],[8,6])}
+ else for(let i=0;i<(rift?.maze?22:sea?28:14);i++){const w=rift?.maze?1+R(2):rift?.open?6+R(4):3+R(4),h=rift?.maze?1+R(2):rift?.open?6+R(4):3+R(4),x=1+R(N-w-2),y=1+R(N-h-2);for(let j=y;j<y+h;j++)for(let k=x;k<x+w;k++)map[j][k]=1;
   const c=[x+(w>>1),y+(h>>1)];if(i){let[a,b]=rooms[i-1];const wide=!rift?.maze,dig=(X,Y)=>{map[b][a]=1;if(wide)map[Math.min(N-2,b+Y)][Math.min(N-2,a+X)]=1};while(a!=c[0]){dig(0,1);a+=Math.sign(c[0]-a)}while(b!=c[1]){dig(1,0);b+=Math.sign(c[1]-b)}dig(1,1)}rooms.push(c)}
  D={f,map,mon:[],x:rooms[0][0],y:rooms[0][1],turn:0,cd:{},seen:new Set,sta:10,st:null,rp:null,rift,back};D.mp=back&&back.mp!=null?Math.min(maxMp(),back.mp):maxMp();
- if(f<10&&!rift){let best=rooms[1],bd=-1;for(const r of rooms){const d=Math.abs(r[0]-D.x)+Math.abs(r[1]-D.y);if(d>bd){bd=d;best=r}}D.st=best}
- for(let i=0;i<(rift?(rift.count?(f<=6?6:9):(f<=6?4:6)):sea?11:7);i++)spawn(pick(f));
+ if(f<10&&!rift&&!duel){let best=rooms[1],bd=-1;for(const r of rooms){const d=Math.abs(r[0]-D.x)+Math.abs(r[1]-D.y);if(d>bd){bd=d;best=r}}D.st=best}
+ if(duel){D.duel=true;D.sub=sub;const g=sub<=3?7:sub<=6?6:sub<=9?5:sub<20?5:4,boss=sub%10==0,r=Math.random(),cnt=boss?2:sub<=2?1:r<.4?1:r<.8?2:3;
+ for(let k=0;k<cnt;k++){spawn(k?(g<9?g+1:g):g,true,boss&&k==0);const q=D.mon.at(-1);if(q&&sub>10){const f=1+.1*(sub-10);q.hp=q.max=Math.round(q.hp*f);q.am=(q.am||1)*(1+.06*(sub-10))}}
+ if(cnt>1)say(`도전자 ${cnt}명이 나타났습니다!`)}else for(let i=0;i<(rift?(rift.count?(f<=6?6:9):(f<=6?4:6)):sea?11:7);i++)spawn(pick(f));
  if(rift){spawn(f==1?7:f==2?6:f==3?5:f==4?4:f==5?3+R(2):f>=6&&f<=8?3:f==9?2:f==10?1:Math.min(...Object.keys(SPAWN[f]).map(Number)),false,true);say(`균열 「${rift.n}」: ${rift.d}. 수호자(금색 테두리)를 쓰러뜨리세요.`)}
- else{if(f==10){spawn(1);D.mon.at(-1).final=true}if(Math.random()<(f<4?.2:.15))openRift();S.max=Math.max(S.max,f);say((f==2?'고블린의 숲, ':f==6&&!rift?'드넓은 바다, ':'')+f+'층에 들어왔습니다.'+(f==10?' 1등급 고룡의 기척이 느껴집니다.':''))}
+ else{if(f==10){spawn(1);D.mon.at(-1).final=true}if(!duel&&Math.random()<(f<4?.2:.15))openRift();S.max=Math.max(S.max,f);say((f==2?'고블린의 숲, ':f==3&&!rift?'해골의 지하 묘지, ':f==4&&!rift?'마도의 탑 ':f==6&&!rift?'드넓은 바다, ':'')+(duel?'4-'+sub:f)+'층에 들어왔습니다.'+(f==10?' 1등급 고룡의 기척이 느껴집니다.':''))}
  fire('enter');
  render()
 }
@@ -463,7 +476,7 @@ function hit(m,mult,again){
  if(m.boss||m.lord||m.g==1)mult*=1+nv('boss')/100;
  let crit=false;
  if(D.hide){mult*=2.5;D.hide=0;say('기습!')}
- if(Math.random()*100<nv('crit')+(S.cls=='rog'?20:0)){mult*=2;crit=true;say('치명타!')}
+ if(Math.random()*100<nv('crit')){mult*=2;crit=true;say('치명타!')}
  const s=me();let dmg=Math.max(1,Math.round(s.a*mult*(.85+Math.random()*.3)-M[m.id].a*.2));
  dmg=Math.min(dmg,m.hp);m.hp-=dmg;if(m.lord==10&&m.hp>0&&m.hp<m.max/2&&!m.rage){m.rage=1;M[110].a=1600;say('♛ 태초의 어둠이 격노합니다!')}lunge(D,m);m.flash=performance.now()+60;add('slash',m.x,m.y);add('num',m.x,m.y,{v:dmg,c:mult>=2?'#ffd34d':'#fff',big:mult>=2},60);const v=(has(1)?10:0)+nv('vamp');if(v)S.hp=Math.min(s.hp,S.hp+Math.ceil(dmg*v/100));
  say(`${M[m.id].n}에게 ${dmg} 피해`);if(m.hp<=0)die(m);
@@ -473,6 +486,8 @@ function hit(m,mult,again){
 function die(m){
  if(!D.mon.includes(m))return;
  D.mon.splice(D.mon.indexOf(m),1);
+ if(m.risen){add('poof',m.x,m.y,{c:'#9a8cb0'},80);say(`되살아난 ${M[m.id].n}이(가) 완전히 쓰러졌습니다.`);return}
+ if(D.f==3&&!D.rift&&!m.lord&&!m.boss&&m.id!=35&&Math.random()<.15){D.mon.push({...m,hp:Math.ceil(m.max*.5),risen:true,stun:0,charge:0,cast:0,poison:0});say(`☠ ${M[m.id].n}이(가) 묘지의 힘으로 다시 일어납니다!`)}
  if(m.id==111){D.dread=false;S.gold+=20000;say('☠ 드레드피어를 쓰러뜨렸습니다! 추가 보상 20000골드와 넘버스 2개');giveNum();giveNum()}
  if(m.lord)lordEss(m.id);
  if(m.lord){const f=m.lord,v=2000*f*f;S.lords[f]=true;if(!S.req.includes(f)&&S.req.length<1&&(f!=2||S.cls=='mag')){const o=me().hp;S.req.push(f);S.hp+=me().hp-o}say(`🏺 계층보구 「${RELIC[f][0]}」 ${S.req.includes(f)?'획득·장착':'보유 중'}`);S.gold+=v;add('poof',m.x,m.y,{c:M[m.id].c},80);say(`♛ 계층군주 「${M[m.id].n}」 토벌! ${v}골드`);giveNum();giveNum();gain(m.id==111?600:200*f);if(f==10)say('태초의 어둠을 쓰러뜨렸습니다. 당신은 전설입니다!');fire('kill');return}const k=M[m.id];add('poof',m.x,m.y,{c:k.c},80);gain(Math.round(XP[m.g]*(m.boss?3:1)*(1+nv('xp')/100)));if(nv('kheal'))S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*nv('kheal')/100));
@@ -481,10 +496,13 @@ function die(m){
   if(S.own.includes(m.id)){S.dup[m.id]=(S.dup[m.id]||0)+1;say(`✦ ${k.n} 정수를 하나 더 얻었습니다. 인벤토리에 보관합니다.`)}
   else{S.own.push(m.id);if(S.eq.length<slots()){const o=me().hp;S.eq.push(m.id);S.hp+=me().hp-o}say(`✦ ${m.id%10}등급 ${k.n} 정수 획득! (마석 없음)`)}
  }else{const q=(D.rift?.stone||1)+(Math.random()*100<nv('stone')?1:0);S.corpse[m.g]=(S.corpse[m.g]||0)+q;say(`${m.g}등급 마석 ${q}개를 챙겼습니다.`)}
- if(m.boss){giveNum();D.st=[m.x,m.y];say('출구가 열렸습니다.')}
+ if(m.boss){giveNum();if(!D.duel)D.st=[m.x,m.y];say('출구가 열렸습니다.')}if(D.duel)duelExit(m);
  fire('kill');
  if(m.final){S.win=true;say('고룡을 쓰러뜨렸습니다! 던전 정복!')}
 }
+// 4층 마도의 탑: 4-1, 4-2 … 좁은 방에서 한 마리와 결투. 쓰러뜨리면 초록 포탈, 4-10부터는 5층으로 가는 파란 포탈도 열림
+function duelExit(m){if(D.exits||D.mon.some(x=>!x.lord))return;D.exits=[{x:9,y:6,k:'g'}];for(const q of[[9,5],[9,6],[9,7]])D.seen.add(q.join(','));say(`4-${D.sub} 돌파! 방 맨 끝에 초록 포탈이 열렸습니다.`);
+ if(D.sub>=10){D.exits.push({x:9,y:5,k:'b'});say('파란 포탈은 5층으로, 초록 포탈은 4층을 더 올라갑니다.')}}
 function paths(){const d=D.map.map(r=>r.map(()=>Infinity)),q=[[D.x,D.y]];d[D.y][D.x]=0;
  for(let i=0;i<q.length;i++){const[x,y]=q[i];for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b;if(D.map[Y]?.[X]&&d[Y][X]==Infinity){d[Y][X]=d[y][x]+1;q.push([X,Y])}}}return d}
 // 1~3등급 몬스터 스킬: 한 턴 예고 후 발동. r=사거리, m=피해 배율
@@ -511,7 +529,7 @@ function cast(m){
  if(Math.abs(m.x-D.x)+Math.abs(m.y-D.y)>k.r){say(`${M[m.id].n}의 ${k.n}이(가) 빗나갔습니다.`);return}
  say(`✸ ${M[m.id].n}의 ${k.n}!`);
  if(k.heal){m.hp=Math.min(m.max,m.hp+Math.round(m.max*k.heal));add('ring',m.x,m.y,{c:'#9be65a',r:24},180);return}
- const s=me(),a=atkOf(m),g=(D.guard?.25:1)*(has(3)?.9:1)*(1-Math.min(30,nv('dr'))/100);
+ const s=me(),a=atkOf(m),g=(D.guard?.25:1)*(D.wallT?.4:1)*(S.cls=='rog'?.85:1)*(has(3)?.9:1)*(1-Math.min(30,nv('dr'))/100);
  let d=Math.max(1,Math.round(a*k.m*(easy()?.8:D.rift?.atk||1)*(1-block(s.d,a))*g));if(k.cut)d+=Math.round(S.hp*k.cut*g);
  if(D.ward){D.ward--;d=0;say('보호 부적이 스킬을 막았습니다!')}S.hp-=d;add('bolt',m.x,m.y,{tx:D.x,ty:D.y},120);add('ring',D.x,D.y,{c:M[m.id].c,r:30},300);add('num',D.x,D.y,{v:'-'+d,c:'#ff6a5a',big:true},320);add('shake',0,0,{},320);say(`${d} 피해`);
  if(k.dot&&d&&!D.guard)D.dot={t:3,v:Math.max(1,Math.round(d*k.dot))};
@@ -538,8 +556,8 @@ function endTurn(){
   if(D.hide){m.charge=0;m.cast=0;const[a,b]=[[1,0],[-1,0],[0,1],[0,-1]][R(4)];if(Math.random()<.4&&free(m.x+a,m.y+b)){m.x+=a;m.y+=b}continue}
   if(dist==1&&!m.charge&&Math.random()<(m.boss||m.g==1?.3:.18)){m.charge=1;say(`⚠ ${M[m.id].n}이(가) 힘을 모읍니다! 막거나 밀치세요.`);continue}
   const big=m.charge?2.5:1;if(m.charge){m.charge=0;if(dist!=1){say('적의 큰 공격이 허공을 갈랐습니다.');continue}}
-  if(dist==1){if(Math.random()*100<Math.min(60,(has(8)?5:0)+nv('dodge')+(S.cls=='rog'?10:0))){lunge(m,D,180);add('num',D.x,D.y,{v:'회피',c:'#8ff0ff'},260);say('공격을 피했습니다.');fire('dodge');continue}
-   const s=me();let d=Math.max(1,Math.round(big*(D.guard?.25:1)*atkOf(m)*(easy()?.8:(D.rift?.atk||1)*(m.boss?1.2:1))*(.85+Math.random()*.3)*(1-block(s.d,atkOf(m)))));if(has(3))d=Math.ceil(d*.9);d=Math.max(1,Math.round(d*(1-Math.min(30,nv('dr'))/100)));if(D.ward){D.ward--;d=0;say('보호 부적이 공격을 막았습니다!')}S.hp-=d;lunge(m,D,180);add('num',D.x,D.y,{v:'-'+d,c:'#ff6a5a',big:big>1},260);add('shake',0,0,{},260);say(`${M[m.id].n}의 공격, ${d} 피해`);const th=Math.round(d*nv('thorn')/100);if(th)m.hp=Math.max(1,m.hp-th);
+  if(dist==1){if(Math.random()*100<Math.min(60,(has(8)?5:0)+nv('dodge'))){lunge(m,D,180);add('num',D.x,D.y,{v:'회피',c:'#8ff0ff'},260);say('공격을 피했습니다.');fire('dodge');continue}
+   const s=me();let d=Math.max(1,Math.round(big*(D.guard?.25:1)*(D.wallT?.4:1)*(S.cls=='rog'?.85:1)*atkOf(m)*(easy()?.8:(D.rift?.atk||1)*(m.boss?1.2:1))*(.85+Math.random()*.3)*(1-block(s.d,atkOf(m)))));if(has(3))d=Math.ceil(d*.9);d=Math.max(1,Math.round(d*(1-Math.min(30,nv('dr'))/100)));if(D.ward){D.ward--;d=0;say('보호 부적이 공격을 막았습니다!')}S.hp-=d;lunge(m,D,180);add('num',D.x,D.y,{v:'-'+d,c:'#ff6a5a',big:big>1},260);add('shake',0,0,{},260);say(`${M[m.id].n}의 공격, ${d} 피해`);const th=Math.round(d*nv('thorn')/100);if(th)m.hp=Math.max(1,m.hp-th);
    if(S.hp<=0)return dead();fire('hurt')}
   else if(m.g!=1||dist<6){
    // 플레이어까지의 실제 길을 따라 추격 (벽을 돌아감)
@@ -549,12 +567,12 @@ function endTurn(){
  }
  if(D.dot?.t){D.dot.t--;S.hp-=D.dot.v;add('num',D.x,D.y,{v:'-'+D.dot.v,c:'#ff9a3d'},400);if(S.hp<=0)return dead()}
  if(Math.random()*100<nv('sta'))D.sta=Math.min(10,D.sta+1);
- D.guard=false;if(D.rageT)D.rageT--;if(D.hide)D.hide--;if(D.turn%2==0)D.sta=Math.min(10,D.sta+1);if(S.cls=='mag')D.mp=Math.min(maxMp(),D.mp+1+(D.turn%4==0?1:0));
- if(!D.rift&&!D.rp&&Math.random()<(D.f<4?.004:.003))openRift();
+ D.guard=false;if(D.wallT)D.wallT--;if(D.rageT)D.rageT--;if(D.hide)D.hide--;if(D.turn%2==0)D.sta=Math.min(10,D.sta+1);D.mp=Math.min(maxMp(),D.mp+1+(D.turn%4==0?1:0)+nv('mana')+(D.f==4&&!D.rift?1:0));
+ if(!D.rift&&!D.rp&&!D.duel&&Math.random()<(D.f<4?.004:.003))openRift();
  if(D.rift?.noheal){}else{if(D.turn%3==0&&nv('regen'))S.hp=Math.min(me().hp,S.hp+nv('regen'));
  if(has(9)&&D.turn%3==0)S.hp=Math.min(me().hp,S.hp+1);
  else if(D.turn%8==0)S.hp=Math.min(me().hp,S.hp+1)}
- if(D.turn%15==0&&D.mon.length<(D.f==6&&!D.rift?18:13))spawn(pick(D.f));
+ if(D.turn%15==0&&!D.duel&&D.mon.length<(D.f==6&&!D.rift?18:13))spawn(pick(D.f));
 
  save();render()
 }
@@ -564,11 +582,12 @@ function step(a,b){
  const x=D.x+a,y=D.y+b,m=D.mon.find(m=>m.x==x&&m.y==y);
  if(m){hit(m,D.boost?1.5:1);D.boost=false;D.sta=Math.min(10,D.sta+2);if(has(5)&&m.hp>0&&Math.random()<.1)hit(m,1)}
  else if(D.map[y]?.[x]){D.x=x;D.y=y;if(D.rp&&D.rp[0]==x&&D.rp[1]==y){D.rp=null;const o=D;return enter(o.f,RIFT[R(RIFT.length)],o)}
+  const ex=D.exits?.find(e=>e.x==x&&e.y==y);if(ex)return ex.k=='b'?enter(5):enter(4,null,null,D.sub+1);
   if(D.st&&D.st[0]==x&&D.st[1]==y){if(D.rift){D=D.back;say('균열에서 빠져나왔습니다.');save();return render()}return enter(D.f+1)}}
  else return;
  endTurn()
 }
-const SPR={49:'......y.....|.....yy.....|.....yyy....|....cyyc....|...cccccc...|..ccwccwcc..|..cckcckcc..|..cccccccc..|...ccddcc...|....cccc....|...d....d...|............',59:'............|............|..ww....ww..|.cwkc..cwkc.|.cccccccccc.|cccccccccccc|cckkkkkkkkcc|cccccccccccc|.cddccccddc.|cc.cccccc.cc|dd........dd|............',48:'............|............|....dddd....|..ddccccdd..|.dccddddccd.|.dcdccccdcd.|dddddddddddd|tttttttttyyy|.......yyyk.|.yy...yy.yy.|.yy...yy....|............',58:'............|............|.c.c........|.ccc......c.|ckcc.....cc.|ccccccccccc.|wwcccccccc..|..wccccccc..|..cc.cc.cc..|..c...c..c..|..d...d..d..|............',47:'....kkk.....|...ccccc....|..cwkcccc...|yyyccccccc..|.yy.ccccccc.|....cccccccc|...ddcccccdd|....dddddd..|.....cccc.cc|.....y..y...|....yy.yy...|............',57:'....cccc....|...cdddcc...|...ckcckc...|...dccccd...|....cddc....|..cccddccc..|.cc.cccd.cc.|.d..dccc..d.|....cccd....|...cc..cc...|...dc..cd...|..cc....cc..',46:'........cc..|.......c..y.|..........c.|.cc......cc.|c.c.....cc..|cc..ccccc...|.cccccccc...|..ckcccc....|cc.cccccc...|c.c.c.c.c...|..c.c.c.c...|............',56:'....cccc....|..cccccccc..|.cccccccccc.|.cckkcckkcc.|.cckkcckkcc.|.cccccccccc.|cc.cckkcc.cc|c..cccccc..c|...cccccc...|...cccccc...|...c.cc.c...|......c.....',45:'............|............|....kkkk....|..cccccccc..|.cccccccccc.|crcccccccccc|cccccccccccc|ppwcccccccc.|ppw.cccccc..|.w..dd..dd..|....dd..dd..|............',55:'....kkkk....|...kkkkkk...|...kwwwwk...|...wrwwrw...|c...wwww...c|cc.wkkkkw.cc|ccckkrrkkccc|cc.kkrrkk.cc|c..kkkkkk..c|c..kk..kk..c|...kk..kk...|..kk....kk..',44:'............|...cccccc...|..cccccccc..|..cyccccyc..|..cccddccc..|...wcccwc...|.ccccccccccc|cccdccccdccm|cc.cttttc.ct|cc.tttttt..t|...cc..cc...|..ddd..ddd..',54:'....cccc....|...cccccc...|...ckkkkc...|...krkkrk...|....cccc....|m..cccccc..m|mm.cccccc.mm|.mccccccccm.|..tcckkcct..|...cc..cc...|...cc..cc...|..kk....kk..',43:'...y....y...|...cccccc...|..ckyccykc..|..cccyyccc..|.cccccccccc.|ccyccccccycc|ccyycccccycc|cc.cyyyycccc|yy.ccyycc.yy|...cc..cc...|..cyc..cyc..|..kkk..kkk..',53:'.yy.yy.yy...|y.cycycyc.y.|.ccccccccc..|..cssssssc..|.c.syssys.c.|...ssssss...|....skks....|...cccccc...|..s.cccc.s..|....ccccc...|.....ccccccc|..cccccccc..',42:'.....yy.....|....yccy....|y...ckcc...y|cy..cccy..yc|ccy..cc..ycc|cccycccycccc|.cccccccccc.|..cccyycc...|.....yy.....|....ccycc...|...cc.y.cc..|..y...y...y.',52:'....cccc....|..cccccccc..|.cccccccccc.|.cwkccccwkc.|.cwwccccwwc.|.cccccccccc.|..cccccccc..|.c.cc..cc.c.|c..c.cc.c..c|c.cc.cc.cc.c|.cc..c..c.cc|c...cc..cc..',41:'....yyyy....|...y....y...|w...kkkk...w|ww..ssss..ww|www.srsr.www|wwwwssssswww|.wwwccccwww.|..wccyyccw..|.w.cccccc.wm|....cccc...m|...cccccc..m|..cccccccc..',51:'w..........w|ww........ww|.ww.cccc.ww.|..wccccccw..|..cyccccyc..|.cccccccccc.|cccckkkkcccc|cccwkrrkwccc|cccccccccccc|ccc.cccc.ccc|ccc......ccc|ddd......ddd',31:'.....ww.....|...cccccc...|..cycccycc..|..cccccccc..|..wkwkwkwc..|...ooooccc..|w.....occc.w|cc...occcc.c|.cc.occcc.cc|..cccccccc..|oocccccccoo.|.oooooooooo.',26:'............|.w........w.|..w.cccc.w..|...cccccc...|d..cycyc...d|dd.cccccc.dd|ddd.cwwc.ddd|...cccccc...|....cccc..y.|....c..c.yy.|...cc..cc.c.|........ccc.',25:'............|d..w....w..d|dd.cccccc.dd|dddcycycddd.|ddddccccdddd|dd.ccwwccdd.|d.cccccccc.d|..c.cccc.c..|..c.cddc.c..|....cc.cc...|...dd..dd...|..ttttttt...',24:'w..........w|ww.cccccc.ww|.wccccccccw.|...crccrc..m|...cccccc.mm|...cwwwwc.mm|.ccckwwkcccm|cccccccccc.t|cc.cccccc..t|...tttttt..t|...cc..cc...|..kkk..kkk..',23:'......o.....|..o..oo...o.|.....cc.....|....cccc....|...cwccwc...|...cccccc.o.|o.cccwwccc..|..c.cccc.c..|....cccc....|.....cc.o...|..o...c.....|............',22:'cc...cc...cc|crc.crrc.crc|ccw.cccc.wcc|.cc..cc..cc.|.cc..cc..cc.|..cc.cc.cc..|...cccccc...|..ccyyyycc..|.cccyyyyccc.|.cccccccccc.|..dd....dd.c|..ww....wwcc',21:'...y.yy.y...|...yyyyyy.oo|...wwwwww.oo|...wkwwkw..t|...wwwwww..t|....wkkw...t|..ccccccccwt|.cccdyydccct|.c.cccccc..t|...cccccc..t|..cccccccc.t|..cccccccc..',35:'............|..tttttttt..|.tccccccccct|.tcyccccyct.|.tccccccccc.|.wkwkwkwkww.|.kkkrrrrkkk.|.kwkwrrwkwk.|.tttttttttt.|.tccccyccct.|.tccccccct..|.tttttttttt.',19:'....cccc....|..cccccccc..|.cwwcccccwc.|ccwwccccwwcc|cccccwwccccc|.dddddddddd.|...wwwwww...|...wkwwkw...|...wwwwww...|...wwkkww...|..wwwwwwww..|..w.w..w.w..',18:'............|d..........d|dd..c..c..dd|ddd.cccc.ddd|ddddcrrcdddd|dddccccccddd|d.dcwccwcd.d|d..cccccc..d|....cccc....|....c..c....|............|............',17:'............|..y.........|..yyyy......|e.cccccc.e..|ccckccckcc..|..cccccccc.m|...cwwwcc.mm|..tttttttt.t|.ctttggttc.t|...tttttt..t|...cc..cc...|..dd...dd...',16:'....cccc....|...cccccc...|...cwccrc...|...cccccc...|....dkkd....|..ttcccccccc|.ctttccccccc|.c.ttttt....|.c.tcttt....|...tt.tt....|...cc..c....|..dd...dd...',15:'............|............|d..........d|.d..cccc..d.|d.dccccccd.d|.d.crccrc.d.|d.dccrrccd.d|.ddccccccdd.|d..cwccwc..d|d.d......d.d|..d......d..|............',14:'....cccc....|...ccccccc..|...cyccccccc|...ccccwwww.|....cccc....|m..ttcctt...|m.cttyyttc..|m.c.tyyt.c..|mm..tttt..c.|t...cc.cc.cc|t...c...c..c|...dd...dd..',13:'..w.w..w.w..|...cccccc...|..wcyccycw..|...cccccc...|.w.cdwwdc.w.|wcccccccccc |ccccddddcccc|cc.cccccc.cc|ww.cddddc.ww|...cc..cc...|..ccc..ccc..|..ddd..ddd..',12:'....kkk..mmm|...kkkkk.t.m|..kkwwwkkt..|..kwrwrwkt..|..kkwwwkkt..|...kcccktt..|..ccccccwt..|.cccccccct..|.cccccccct..|cccccccccc..|cc.ccc.cct..|c...c...ct..',11:'w..........w|.w..cccc..w.|..wccccccw..|...krkkrk..m|...cccccc..m|.ddccyycc..m|dddccccccc.m|dd.ccggccccg|dd.cccccc..t|dd.cc..cc...|d..cc..cc...|..ccc..ccc..',war:'....hhhh....|...hhhhhh...|...hssssh..w|...sesses..w|....ssss...w|..mbbbbbbm.w|.mmbbggbbmmw|.s.bbbbbb.sg|...bbggbb..g|...bb..bb...|...dd..dd...|..ddd..ddd..',rog:'....bbbb....|...bbbbbb...|...bssssb...|...besseb...|...bddddb...|..bbbbbbbb..|.wsbbggbbsw.|.w.bbbbbb.w.|...dbggbd...|...bb..bb...|...dd..dd...|..ddd..ddd..',mag:'.....b......|....bbb...o.|...bbbbb.ooo|.bbbbbbbbbo.|...sesses.g.|....wwww..g.|...bbwwbb.g.|..bbbwwbbbsg|..sbbbbbb.g.|...bbggbb.g.|..bbbbbbbbg.|..bbbbbbbb..',9:'............|............|............|.....cc.....|...cccccc...|..cwcccccc..|.cwwccccccc.|.ccekccekcc.|cccekccekccc|cccccddccccc|cccccccccccc|.dddddddddd.',8:'............|............|..pp....pp..|..pcc..ccp..|...cccccc...|..cecccce c.|..cccccccc..|...ccppcc...|...cwccwc...|..cccccccc.t|.cccccccccct|..pp....pp..',7:'...g.gg.g...|...gggggg...|e..cccccc..e|ccccccccccccc|..crccccrc..|...ccddcc...|....wccw..m.|..ttttttttmm|.cttggggttcm|...tttttt..t|...cc..cc..t|..ddd..ddd..',6:'....cccc....|...cccccc...|...ckcckc..m|...cccccc..m|....ckkc...m|.....cc....m|..cccccccc.m|.c.kccccK.cg|.c..cccc...t|....c..c....|....c..c....|...cc..cc...',5:'............|.c..c.......|.cccc.......|.crcc.....c.|ccccc....cc.|wwcccccccccc|..cccccccccc|...cccccccc.|...ccddddcc.|...cc....cc.|...c.....c..|..dd....dd..',4:'....kkkk....|...cccccc...|...crccrc..m|...cccccc.mm|...wcddcw.mm|.tttcccctttt|ttttttttttct|cc.tttttt..t|cc.kkggkk..t|...tt..tt...|...cc..cc...|..kkk..kkk..',3:'....cccc....|...cdccdc...|...cyccyc...|.cccccccccc.|cccccddccccc|ccdccccccdcc|cc.cccccc.cc|dd.ccdccc.dd|dd.cccccc.dd|...cc..cc...|..ccd..dcc..|..ddd..ddd..',2:'............|d.........d.|dd..cc...dd.|ddd.cyc.ddd.|ddddccccdddd|.dddcccwddd.|..ddccccdd..|....cyyc....|....cyyc...c|....cccc..cc|...cc..cccc.|..ww..ww....',1:'w..........w|ww.cccccc.ww|.wcccccccccw|dd.cyccyc.dd|ddccccccccdd|dddcwkkwcddd|ddddccccdddd|dd.ccyycc.dd|d..cyyyycc.d|...cyyyycc.c|..cc....cccc|.www...www..'};
+const SPR={27:'....gggg....|...gmmmmg...|...mkmmkm...|...mmmmmm...|..gmmggmmg..|.gmmmggmmmg.|..m.mmmm.m..|....mmmm....|....m..m....|...mm..mm...|...gg..gg...|............',76:'....rr......|...mmmm.....|..mmkkmm....|..mmmmmm....|.mmbbbbmm.w.|mmmbbggbmmw.|m.mbbbbm.mw.|..mbbbbm..w.|...mmmm...w.|...mm.mm.gg.|..mmm.mmm...|............',75:'....oooo....|..oowwwwoo..|.owwwrrwwwo.|.owwrkkrwwo.|.owwrkkrwwo.|.owwwrrwwwo.|..oowwwwoo..|....oooo....|..o.o..o.o..|.....oo.....|............|............',37:'....KKKK....|...KKKKKK...|...KkKKkK...|...KKKKKK...|....KKKK..t.|..KKKKKK.tK.|.K.KKKK.t.K.|...KKKK.t.K.|...KKKK..tK.|...K..K..t..|...K..K.....|..KK..KK....',36:'....KKKK....|...KKKKKK...|...KkKKkK...|...KKKKKK...|..dddKKddd..|.dddddddddo.|.ddddddddd.o|..dddddddd..|..dddddddd..|..dddddddd..|..dd.dd.dd..|............',34:'............|....oooo....|...obbbbo...|..obwbbbbo..|..obbkbkbo..|..obbbbbbo..|..obbkkbbo..|...obbbbo...|....oooo....|...o.oo.o...|..o..oo..o..|............',49:'......y.....|.....yy.....|.....yyy....|....cyyc....|...cccccc...|..ccwccwcc..|..cckcckcc..|..cccccccc..|...ccddcc...|....cccc....|...d....d...|............',59:'............|............|..ww....ww..|.cwkc..cwkc.|.cccccccccc.|cccccccccccc|cckkkkkkkkcc|cccccccccccc|.cddccccddc.|cc.cccccc.cc|dd........dd|............',48:'............|............|....dddd....|..ddccccdd..|.dccddddccd.|.dcdccccdcd.|dddddddddddd|tttttttttyyy|.......yyyk.|.yy...yy.yy.|.yy...yy....|............',58:'............|............|.c.c........|.ccc......c.|ckcc.....cc.|ccccccccccc.|wwcccccccc..|..wccccccc..|..cc.cc.cc..|..c...c..c..|..d...d..d..|............',47:'....kkk.....|...ccccc....|..cwkcccc...|yyyccccccc..|.yy.ccccccc.|....cccccccc|...ddcccccdd|....dddddd..|.....cccc.cc|.....y..y...|....yy.yy...|............',57:'....cccc....|...cdddcc...|...ckcckc...|...dccccd...|....cddc....|..cccddccc..|.cc.cccd.cc.|.d..dccc..d.|....cccd....|...cc..cc...|...dc..cd...|..cc....cc..',46:'........cc..|.......c..y.|..........c.|.cc......cc.|c.c.....cc..|cc..ccccc...|.cccccccc...|..ckcccc....|cc.cccccc...|c.c.c.c.c...|..c.c.c.c...|............',56:'....cccc....|..cccccccc..|.cccccccccc.|.cckkcckkcc.|.cckkcckkcc.|.cccccccccc.|cc.cckkcc.cc|c..cccccc..c|...cccccc...|...cccccc...|...c.cc.c...|......c.....',45:'............|............|....kkkk....|..cccccccc..|.cccccccccc.|crcccccccccc|cccccccccccc|ppwcccccccc.|ppw.cccccc..|.w..dd..dd..|....dd..dd..|............',55:'....kkkk....|...kkkkkk...|...kwwwwk...|...wrwwrw...|c...wwww...c|cc.wkkkkw.cc|ccckkrrkkccc|cc.kkrrkk.cc|c..kkkkkk..c|c..kk..kk..c|...kk..kk...|..kk....kk..',44:'............|...cccccc...|..cccccccc..|..cyccccyc..|..cccddccc..|...wcccwc...|.ccccccccccc|cccdccccdccm|cc.cttttc.ct|cc.tttttt..t|...cc..cc...|..ddd..ddd..',54:'....cccc....|...cccccc...|...ckkkkc...|...krkkrk...|....cccc....|m..cccccc..m|mm.cccccc.mm|.mccccccccm.|..tcckkcct..|...cc..cc...|...cc..cc...|..kk....kk..',43:'...y....y...|...cccccc...|..ckyccykc..|..cccyyccc..|.cccccccccc.|ccyccccccycc|ccyycccccycc|cc.cyyyycccc|yy.ccyycc.yy|...cc..cc...|..cyc..cyc..|..kkk..kkk..',53:'.yy.yy.yy...|y.cycycyc.y.|.ccccccccc..|..cssssssc..|.c.syssys.c.|...ssssss...|....skks....|...cccccc...|..s.cccc.s..|....ccccc...|.....ccccccc|..cccccccc..',42:'.....yy.....|....yccy....|y...ckcc...y|cy..cccy..yc|ccy..cc..ycc|cccycccycccc|.cccccccccc.|..cccyycc...|.....yy.....|....ccycc...|...cc.y.cc..|..y...y...y.',52:'....cccc....|..cccccccc..|.cccccccccc.|.cwkccccwkc.|.cwwccccwwc.|.cccccccccc.|..cccccccc..|.c.cc..cc.c.|c..c.cc.c..c|c.cc.cc.cc.c|.cc..c..c.cc|c...cc..cc..',41:'....yyyy....|...y....y...|w...kkkk...w|ww..ssss..ww|www.srsr.www|wwwwssssswww|.wwwccccwww.|..wccyyccw..|.w.cccccc.wm|....cccc...m|...cccccc..m|..cccccccc..',51:'w..........w|ww........ww|.ww.cccc.ww.|..wccccccw..|..cyccccyc..|.cccccccccc.|cccckkkkcccc|cccwkrrkwccc|cccccccccccc|ccc.cccc.ccc|ccc......ccc|ddd......ddd',31:'.....ww.....|...cccccc...|..cycccycc..|..cccccccc..|..wkwkwkwc..|...ooooccc..|w.....occc.w|cc...occcc.c|.cc.occcc.cc|..cccccccc..|oocccccccoo.|.oooooooooo.',26:'............|.w........w.|..w.cccc.w..|...cccccc...|d..cycyc...d|dd.cccccc.dd|ddd.cwwc.ddd|...cccccc...|....cccc..y.|....c..c.yy.|...cc..cc.c.|........ccc.',25:'............|d..w....w..d|dd.cccccc.dd|dddcycycddd.|ddddccccdddd|dd.ccwwccdd.|d.cccccccc.d|..c.cccc.c..|..c.cddc.c..|....cc.cc...|...dd..dd...|..ttttttt...',24:'w..........w|ww.cccccc.ww|.wccccccccw.|...crccrc..m|...cccccc.mm|...cwwwwc.mm|.ccckwwkcccm|cccccccccc.t|cc.cccccc..t|...tttttt..t|...cc..cc...|..kkk..kkk..',23:'......o.....|..o..oo...o.|.....cc.....|....cccc....|...cwccwc...|...cccccc.o.|o.cccwwccc..|..c.cccc.c..|....cccc....|.....cc.o...|..o...c.....|............',22:'cc...cc...cc|crc.crrc.crc|ccw.cccc.wcc|.cc..cc..cc.|.cc..cc..cc.|..cc.cc.cc..|...cccccc...|..ccyyyycc..|.cccyyyyccc.|.cccccccccc.|..dd....dd.c|..ww....wwcc',21:'...y.yy.y...|...yyyyyy.oo|...wwwwww.oo|...wkwwkw..t|...wwwwww..t|....wkkw...t|..ccccccccwt|.cccdyydccct|.c.cccccc..t|...cccccc..t|..cccccccc.t|..cccccccc..',35:'............|..tttttttt..|.tccccccccct|.tcyccccyct.|.tccccccccc.|.wkwkwkwkww.|.kkkrrrrkkk.|.kwkwrrwkwk.|.tttttttttt.|.tccccyccct.|.tccccccct..|.tttttttttt.',19:'....cccc....|..cccccccc..|.cwwcccccwc.|ccwwccccwwcc|cccccwwccccc|.dddddddddd.|...wwwwww...|...wkwwkw...|...wwwwww...|...wwkkww...|..wwwwwwww..|..w.w..w.w..',18:'............|d..........d|dd..c..c..dd|ddd.cccc.ddd|ddddcrrcdddd|dddccccccddd|d.dcwccwcd.d|d..cccccc..d|....cccc....|....c..c....|............|............',17:'............|..y.........|..yyyy......|e.cccccc.e..|ccckccckcc..|..cccccccc.m|...cwwwcc.mm|..tttttttt.t|.ctttggttc.t|...tttttt..t|...cc..cc...|..dd...dd...',16:'....cccc....|...cccccc...|...cwccrc...|...cccccc...|....dkkd....|..ttcccccccc|.ctttccccccc|.c.ttttt....|.c.tcttt....|...tt.tt....|...cc..c....|..dd...dd...',15:'............|............|d..........d|.d..cccc..d.|d.dccccccd.d|.d.crccrc.d.|d.dccrrccd.d|.ddccccccdd.|d..cwccwc..d|d.d......d.d|..d......d..|............',14:'....cccc....|...ccccccc..|...cyccccccc|...ccccwwww.|....cccc....|m..ttcctt...|m.cttyyttc..|m.c.tyyt.c..|mm..tttt..c.|t...cc.cc.cc|t...c...c..c|...dd...dd..',13:'..w.w..w.w..|...cccccc...|..wcyccycw..|...cccccc...|.w.cdwwdc.w.|wcccccccccc |ccccddddcccc|cc.cccccc.cc|ww.cddddc.ww|...cc..cc...|..ccc..ccc..|..ddd..ddd..',12:'....kkk..mmm|...kkkkk.t.m|..kkwwwkkt..|..kwrwrwkt..|..kkwwwkkt..|...kcccktt..|..ccccccwt..|.cccccccct..|.cccccccct..|cccccccccc..|cc.ccc.cct..|c...c...ct..',11:'w..........w|.w..cccc..w.|..wccccccw..|...krkkrk..m|...cccccc..m|.ddccyycc..m|dddccccccc.m|dd.ccggccccg|dd.cccccc..t|dd.cc..cc...|d..cc..cc...|..ccc..ccc..',war:'....hhhh....|...hhhhhh...|...hssssh..w|...sesses..w|....ssss...w|..mbbbbbbm.w|.mmbbggbbmmw|.s.bbbbbb.sg|...bbggbb..g|...bb..bb...|...dd..dd...|..ddd..ddd..',rog:'....hhhh....|...hhhhhh...|...hssssh...|...hesseh...|....ssss...g|..mmbbbbmm.g|.mmmbbggbmmgg|mKKmbbbbbm.g|mKKm.bggb..g|mKKm.bb.bb..|.mm..dd.dd..|...ddd.ddd..',mag:'.....b......|....bbb...o.|...bbbbb.ooo|.bbbbbbbbbo.|...sesses.g.|....wwww..g.|...bbwwbb.g.|..bbbwwbbbsg|..sbbbbbb.g.|...bbggbb.g.|..bbbbbbbbg.|..bbbbbbbb..',9:'............|............|............|.....cc.....|...cccccc...|..cwcccccc..|.cwwccccccc.|.ccekccekcc.|cccekccekccc|cccccddccccc|cccccccccccc|.dddddddddd.',8:'............|............|..pp....pp..|..pcc..ccp..|...cccccc...|..cecccce c.|..cccccccc..|...ccppcc...|...cwccwc...|..cccccccc.t|.cccccccccct|..pp....pp..',7:'...g.gg.g...|...gggggg...|e..cccccc..e|ccccccccccccc|..crccccrc..|...ccddcc...|....wccw..m.|..ttttttttmm|.cttggggttcm|...tttttt..t|...cc..cc..t|..ddd..ddd..',6:'....cccc....|...cccccc...|...ckcckc..m|...cccccc..m|....ckkc...m|.....cc....m|..cccccccc.m|.c.kccccK.cg|.c..cccc...t|....c..c....|....c..c....|...cc..cc...',5:'............|.c..c.......|.cccc.......|.crcc.....c.|ccccc....cc.|wwcccccccccc|..cccccccccc|...cccccccc.|...ccddddcc.|...cc....cc.|...c.....c..|..dd....dd..',4:'....kkkk....|...cccccc...|...crccrc..m|...cccccc.mm|...wcddcw.mm|.tttcccctttt|ttttttttttct|cc.tttttt..t|cc.kkggkk..t|...tt..tt...|...cc..cc...|..kkk..kkk..',3:'....cccc....|...cdccdc...|...cyccyc...|.cccccccccc.|cccccddccccc|ccdccccccdcc|cc.cccccc.cc|dd.ccdccc.dd|dd.cccccc.dd|...cc..cc...|..ccd..dcc..|..ddd..ddd..',2:'............|d.........d.|dd..cc...dd.|ddd.cyc.ddd.|ddddccccdddd|.dddcccwddd.|..ddccccdd..|....cyyc....|....cyyc...c|....cccc..cc|...cc..cccc.|..ww..ww....',1:'w..........w|ww.cccccc.ww|.wcccccccccw|dd.cyccyc.dd|ddccccccccdd|dddcwkkwcddd|ddddccccdddd|dd.ccyycc.dd|d..cyyyycc.d|...cyyyycc.c|..cc....cccc|.www...www..'};
 const PAL={h:'#b9c4d0',s:'#f1c7a0',e:'#17202a',w:'#f4f4ee',b:'#3f7fd9',m:'#aeb7c2',g:'#e6bc55',d:'#27384f',k:'#111418',r:'#ff4438',p:'#e79aa0',t:'#8a5a34',y:'#ffd34d',o:'#8ff0ff',K:'#d9d9d0'};
 function shade(h,f){const n=parseInt(h.slice(1),16);return`rgb(${(n>>16)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`}
 function sprite(c,key,x,y,size,main){const rows=SPR[key].split('|'),n=rows.length,u=size/n;rows.forEach((row,j)=>{for(let i=0;i<n;i++){const q=row[i];if(!q||q=='.'||q==' ')continue;
@@ -587,6 +606,27 @@ function forest(c,x,y,px,py,open){
   if(h%11==0){const a=(h>>>7)%20+5,b=(h>>>11)%20+5;box(h%2?'#f2e27a':'#f0a6c0',a,b,4,4);box('#fff',a+1,b+1,2,2)}}
  else{box('#14261a',0,0,T,T);box('#5a3b24',13,20,6,11);const o=h%5-2;
   for(const[col,a,b,w,d]of[['#1f4a29',4,9,24,14],['#2a6135',7,4,18,16],['#37783f',11,2,10,8]])box(col,a+o,b,w,d);box('#57995a',13+o,6,3,3);box('#57995a',19+o,12,3,3)}}
+// 3층: 지하 묘지 지형 (벽은 비석과 십자가, 길은 갈라진 돌바닥)
+function crypt(c,x,y,px,py,open){
+ const h=((x*73856093)^(y*19349663))>>>0,box=(col,a,b,w,d)=>{c.fillStyle=col;c.fillRect(px+a,py+b,w,d)};
+ if(open){box(h%3?'#4a4658':'#524d63',0,0,T,T);box('#3a3647',0,T-2,T,1);
+  if(h%5==0){const a=(h>>>5)%20+4,b=(h>>>9)%20+4;box('#2f2b3a',a,b,10,1);box('#2f2b3a',a+9,b+1,1,6)}
+  if(h%13==0){const a=(h>>>7)%18+5,b=(h>>>11)%18+8;box('#e6e1cf',a,b,7,2);box('#e6e1cf',a-1,b-1,2,4);box('#e6e1cf',a+6,b-1,2,4)}
+  else if(h%31==0){const a=(h>>>7)%16+6,b=(h>>>11)%16+6;box('#e6e1cf',a,b,8,7);box('#2a2635',a+1,b+2,2,2);box('#2a2635',a+5,b+2,2,2)}
+  if(h%7==0){c.globalAlpha=.1;box('#b9a3ff',0,0,T,T);c.globalAlpha=1}}
+ else{box('#171420',0,0,T,T);
+  if(h%3==0){box('#7c788a',9,10,14,20);box('#8d8a99',11,7,10,4);box('#5a566a',15,14,2,10);box('#5a566a',12,17,8,2)}
+  else if(h%3==1){box('#6a6678',13,8,6,22);box('#6a6678',8,13,16,5);box('#8d8a99',14,9,2,20)}
+  else{box('#2a2635',4,12,24,18);box('#3a3647',4,12,24,3);box('#1b1825',8,17,16,2)}}}
+// 4층: 마도의 탑 (바닥은 대리석 체스판과 마법진, 벽은 벽돌과 서가, 마나가 짙어 회복이 빠름)
+function tower(c,x,y,px,py,open){
+ const h=((x*73856093)^(y*19349663))>>>0,box=(col,a,b,w,d)=>{c.fillStyle=col;c.fillRect(px+a,py+b,w,d)};
+ if(open){box((x+y)%2?'#cfc8b8':'#bdb6a6',0,0,T,T);box('#a59e8e',0,0,T,1);box('#a59e8e',0,0,1,T);
+  if(h%17==0){c.globalAlpha=.55;box('#6fa8ff',6,6,20,20);box('#cfc8b8',9,9,14,14);box('#6fa8ff',15,6,2,20);box('#6fa8ff',6,15,20,2);c.globalAlpha=1}
+  else if(h%9==0){const a=(h>>>5)%22+4,b=(h>>>9)%22+4;box('#e8d37a',a,b,3,3);box('#fff6c0',a+1,b+1,1,1)}}
+ else{box('#2e2d3a',0,0,T,T);for(let j=0;j<4;j++){box('#22212c',0,j*8,T,1);const o=(j%2)*8;for(let i=0;i<3;i++)box('#22212c',o+i*16,j*8,1,8)}
+  if(h%5==0){box('#5a3b24',3,3,26,26);box('#2a1a10',5,5,22,22);for(let r=0;r<2;r++)for(let i=0;i<7;i++)box(['#c94a4a','#4a7ac9','#d9b84a','#4aa86a'][(h>>>(i+r*3))%4],6+i*3,6+r*10,2,8)}
+  else if(h%7==0){box('#6a5a8a',11,6,10,18);box('#9ad0ff',13,8,6,14);box('#fff',15,10,2,2)}}}
 // 6층: 바다 지형 (벽은 깊은 바다와 물결, 길은 모래톱과 얕은 물)
 function ocean(c,x,y,px,py,open,now){
  const h=((x*73856093)^(y*19349663))>>>0,box=(col,a,b,w,d)=>{c.fillStyle=col;c.fillRect(px+a,py+b,w,d)};
@@ -599,13 +639,13 @@ function ocean(c,x,y,px,py,open,now){
   for(const[a,b]of[[2,7],[14,21]]){const q=a+w;box('#5fb0ff',q,b,8,2);box('#a9d8ff',q+2,b-2,4,2)}
   if(h%9==0){box('#1f6b52',22,12,3,20);box('#2a8a68',19,17,3,6)}}}
 // 다음 층으로 가는 파란 포탈
-function portal(c,x,y,now){
+function portal(c,x,y,now,gr){const P=gr?['#3aff8a','#0a8f3a','#1fe06a','#6aff9a','#d6ffe3','#a8ffc4','#7fffb0','#e8fff0']:['#3aa8ff','#0a2f8f','#1fe06a'.replace('#1fe06a','#1f6fe0'),'#49a9ff','#d6f3ff','#a8e4ff','#7fd0ff','#e8faff'];
  const t=calm?0:now/350,p=calm?0:Math.sin(now/220),oval=(w,h)=>{c.beginPath();c.ellipse(x,y,w,h,0,0,7)};
- c.save();c.shadowColor='#3aa8ff';c.shadowBlur=10+p*4;c.fillStyle='#0a2f8f';oval(11,15);c.fill();c.shadowBlur=0;
- c.fillStyle='#1f6fe0';oval(9,12.5);c.fill();c.fillStyle='#49a9ff';oval(5.5+p,8+p);c.fill();c.fillStyle='#d6f3ff';oval(2.2,3.5);c.fill();
- c.lineWidth=1.6;c.strokeStyle='#a8e4ff';for(let i=0;i<3;i++){c.beginPath();c.ellipse(x,y,8-i*1.8,11.5-i*2.6,0,t*(1+i*.4)+i*2,t*(1+i*.4)+i*2+1.9);c.stroke()}
- c.strokeStyle='#7fd0ff';oval(11,15);c.stroke();
- c.fillStyle='#e8faff';for(let i=0;i<4;i++){const a=t*.8+i*1.57;c.fillRect(x+Math.cos(a)*13-1,y+Math.sin(a)*15-1,2,2)}
+ c.save();c.shadowColor=P[0];c.shadowBlur=10+p*4;c.fillStyle=P[1];oval(11,15);c.fill();c.shadowBlur=0;
+ c.fillStyle=P[2];oval(9,12.5);c.fill();c.fillStyle=P[3];oval(5.5+p,8+p);c.fill();c.fillStyle=P[4];oval(2.2,3.5);c.fill();
+ c.lineWidth=1.6;c.strokeStyle=P[5];for(let i=0;i<3;i++){c.beginPath();c.ellipse(x,y,8-i*1.8,11.5-i*2.6,0,t*(1+i*.4)+i*2,t*(1+i*.4)+i*2+1.9);c.stroke()}
+ c.strokeStyle=P[6];oval(11,15);c.stroke();
+ c.fillStyle=P[7];for(let i=0;i<4;i++){const a=t*.8+i*1.57;c.fillRect(x+Math.cos(a)*13-1,y+Math.sin(a)*15-1,2,2)}
  c.restore()}
 function draw(){
  const now=performance.now(),c=$('c').getContext('2d');fx=fx.filter(e=>now-e.s<650);
@@ -614,8 +654,9 @@ function draw(){
  const sx=x=>Math.round((x-D.vx+5)*T),sy=y=>Math.round((y-D.vy+5)*T),near=(x,y)=>Math.hypot(x-D.x,y-D.y)<5;
  for(let y=D.y-7;y<=D.y+7;y++)for(let x=D.x-7;x<=D.x+7;x++){if(x<0||y<0||x>=N||y>=N)continue;
   const n=near(x,y),px=sx(x),py=sy(y);if(n)D.seen.add(x+','+y);if(!D.seen.has(x+','+y))continue;
-  c.globalAlpha=n?1:.45;if(D.f==2&&!D.rift)forest(c,x,y,px,py,D.map[y][x]);else if(D.f==6&&!D.rift)ocean(c,x,y,px,py,D.map[y][x],now);else{c.fillStyle=D.map[y][x]?D.rift?.c||'#38424d':'#171d24';c.fillRect(px,py,T-1,T-1)}
+  c.globalAlpha=n?1:.45;if(D.f==2&&!D.rift)forest(c,x,y,px,py,D.map[y][x]);else if(D.f==4&&!D.rift)tower(c,x,y,px,py,D.map[y][x]);else if(D.f==3&&!D.rift)crypt(c,x,y,px,py,D.map[y][x]);else if(D.f==6&&!D.rift)ocean(c,x,y,px,py,D.map[y][x],now);else{c.fillStyle=D.map[y][x]?D.rift?.c||'#38424d':'#171d24';c.fillRect(px,py,T-1,T-1)}
   if(D.st&&D.st[0]==x&&D.st[1]==y)portal(c,px+16,py+16,now)
+  for(const e of D.exits||[])if(e.x==x&&e.y==y)portal(c,px+16,py+16,now,e.k=='g')
   if(D.rp&&D.rp[0]==x&&D.rp[1]==y){const w=calm?7:7+Math.sin(now/180)*3;c.fillStyle='#b57bff';c.beginPath();c.ellipse(px+16,py+16,w,14,now/700,0,7);c.fill()}
   c.globalAlpha=1}
  D.mon.forEach((m,i)=>{glide(m);if(!near(m.x,m.y))return;const k=M[m.id],[ox,oy]=off(m,now),px=sx(m.vx)+ox,py=sy(m.vy)+oy,bob=calm?0:Math.round(Math.sin(now/220+i*1.7)*1.5);
@@ -642,7 +683,7 @@ for(const[f,n,g,hp,a,c,base,cost]of[
  [1,'점액의 군주',2,650,88,'#35d07f',2,{3:3}],
  [2,'고블린 군주',2,820,102,'#5f9a2f',2,{3:4}],
  [3,'해골 대제',2,1100,124,'#f0ead0',12,{3:5,2:1}],
- [4,'피의 늑대왕',2,1200,132,'#d33a4a',12,{3:6,2:1}],
+ [4,'탑의 마도 군주',2,1200,132,'#8a6fe0',12,{3:6,2:1}],
  [5,'강철 패왕',2,1450,146,'#8fb4d8',2,{3:6,2:2}],
  [6,'저주받은 용',1,2100,150,'#8fae35',1,{3:8,2:3}],
  [7,'심연의 기사',1,2600,165,'#3b4fc4',11,{3:8,2:4,1:1}],
@@ -666,6 +707,14 @@ for(const[id,n,h,a,c,sk,d,kind,v]of[
 MSK[78]={n:'화살 사격',d:'4칸 안의 먼 거리 공격',r:4,m:1.1};
 MSK[98]={n:'치유 주술',d:'자신의 체력 35% 회복',r:4,m:0,heal:.35};
 const GOB={9:[69],8:[68,78,88,98],7:[67],6:[66]};
+// 3층 지하 묘지: 언데드 계열
+const UND={7:[57,37],6:[6,16,56,36]};
+// 4층 마도의 탑
+const TOW={7:[47,27],6:[26,76],5:[25,75]};
+MSK[75]={n:'파멸의 시선',d:'5칸 안의 먼 거리 공격',r:5,m:1.2};
+MSK[37]={n:'뼈 화살',d:'4칸 안의 먼 거리 공격',r:4,m:1.1};
+MSK[36]={n:'저주 탄환',d:'4칸 안, 기력 -2',r:4,m:1.1,drain:2};
+MSK[103]={...MSK[21]};
 Object.assign(SPR,{69:'............|............|.c..cccc..c.|.cc.cccc.cc.|..cckcckcc..|...cccccc...|...cwkkwc..t|....cccc...t|...tttttt.t.|..c.tttt.c..|....c..c....|...dd..dd...',68:'............|....mmmm....|.c..cccc..c.|.cc.cccc.ccw|..cckcckcc.m|...cccccc..m|...cwkkwc..m|....cccc...m|gg.tttttt.gm|g.c.tttt.cct|gg..c..c....|...dd..dd...',78:'.....r......|....tttt....|.c..cccc..c.|.cc.cccc.ct.|..cckcckccwt|...cccccc.wt|...cwkkwc.wt|w...cccc..wt|t..tttttt.wt|t.c.tttt.ct.|....c..c....|...dd..dd...',88:'............|....kkkk....|.c.kcccck.c.|.cckcccckcc.|..cckcckcc..|...cccccc...|...cwkkwc...|w...cccc...w|w..kkkkkk..w|..c.tttt.c..|....c..c....|...dd..dd...',98:'.....r......|....r.yr...o|.c..cccc..oo|.cc.cccc.cct|..cckcckcc.t|...cccccc..t|...cwkkwc..t|....cccc...t|...trrrrt..t|..c.rrrr.c.t|....c..c...t|...dd..dd..t',67:'.....y.y....|....yyyy....|.c..cccc..c.|.cc.cccc.ccw|..cckcckcc.m|...cccccc..m|...cwkkwc..m|....cccc...m|...mmmmmm.gm|.rr.tttt.cct|....c..c....|...dd..dd...',66:'............|...mmmmmm.mm|.c..cccc..tt|.cc.cccc.ctt|..cckcckcctt|...cccccc..t|...cwkkwc..t|....cccc...t|.ccttttttc.t|.cc.tttt.c.t|..c.c..c.c..|...dd..dd...'});
 // 정수 스킬: 모든 정수에 하나씩. 패시브는 그대로 함께 적용
 // 5~9등급 패시브는 약하게 조정
@@ -722,12 +771,18 @@ for(const line of `1|용의 포효|a 3 400;s 3 2|12
 19|포자|p 1 2 20|11
 49|불씨|t 1 120 1|10
 59|진흙 던지기|s 1 1|13
-69|막대 휘두르기|t 1 120 1|9`.split('\n')){const[id,name,spec,cd]=line.split('|');ESK[id]=mkSkill(name,spec,cd)}
+69|막대 휘두르기|t 1 120 1|9
+34|마나의 샘|m 60|12
+37|뼈 화살 연사|t 4 200 2|9
+36|저주 탄환|p 4 4 35;m 25|10
+27|태엽 감기|e 3;c 2|9
+76|마력 방벽|w 2;h 8|10
+75|시선 고정|s 4 2;b|9`.split('\n')){const[id,name,spec,cd]=line.split('|');ESK[id]=mkSkill(name,spec,cd)}
 function essSkill(g){
- const q=ESK[g];if(!D||!q||!S.eq.includes(g)||D.cd[g]>0)return;
+ const q=ESK[g];if(!D||!q||!S.eq.includes(g)||D.cd[g]>0)return;if(D.mp<esMp(q)){say('마나가 부족합니다.');return render()}
  const t=D.mon.filter(m=>reach(m)<=q[2]).sort((a,b)=>reach(a)-reach(b));
  if(q[2]&&!t.length&&!q[5]){say('사거리 안에 적이 없습니다.');return render()}
- const d=D;say(`${q[0]}!`);t.forEach(m=>add('ring',m.x,m.y,{c:M[g].c,r:22}));q[4](t);if(D!==d)return render();
+ const d=D;say(`${q[0]}!`);t.forEach(m=>add('ring',m.x,m.y,{c:M[g].c,r:22}));D.mp-=esMp(q);q[4](t);if(D!==d)return render();
  D.cd[g]=q[3]+1;endTurn()
 }
 // 계층군주 정수: 토벌하면 반드시 획득. [id, 스킬(패시브)명, 보너스, 값, 설명, 체력, 공격, 방어, 액티브명, 효과, 대기]
@@ -735,7 +790,7 @@ for(const[id,sk,kind,v,d,hp,a,df,name,spec,cd]of[
  [101,'점액 재생','regen',20,'3턴마다 체력 20 회복',200,25,15,'점액 해일','a 3 350;p 3 4 50;h 20',12],
  [102,'군주의 호령','pa',18,'공격 18% 증가',260,35,18,'고블린 총공격','t 3 180 5;r 4',12],
  [103,'불멸의 뼈','pd',30,'방어 30% 증가',330,42,35,'해골 장벽','w 4;a 2 350',13],
- [104,'피의 굶주림','vamp',12,'준 피해의 12% 회복',400,60,28,'피의 송곳니','t 3 600 2;h 25',11],
+ [104,'마도의 갈증','vamp',12,'준 피해의 12% 회복',400,60,28,'마력 흡수','t 3 600 2;h 25;m 30',11],
  [105,'강철 육체','dr',15,'받는 피해 15% 감소',600,65,55,'패왕 강림','a 2 500;s 2 2',12],
  [106,'저주의 비늘','crit',22,'치명타 확률 +22%',650,95,50,'저주의 화염','a 4 450;p 4 5 60',12],
  [107,'심연의 장막','dodge',22,'공격 22% 회피',750,105,60,'심연 가르기','t 4 900 2;y 3',12],
@@ -820,17 +875,17 @@ function inventory(){
    if(S.mimic){el(e,`5등급 미믹 정수 × ${S.mimic}<br><small>일회용 · 넘버스 아이템 1개 + 1000~3000골드</small>`,'사용',useMimic);if(!D)sellBtn(row(),'mimic',price(35),()=>S.mimic--)}
    if(!S.own.length&&!S.mimic)el(e,'<small>아직 없습니다. 몬스터를 잡으면 낮은 확률로 떨어집니다.</small>');
    for(const g of [...S.own].sort((a,b)=>(a>100?0:a%10)-(b>100?0:b%10)||a-b)){const k=M[g],on=has(g),extra=S.dup[g]||0;
-    el(e,`${grade(g)} ${k.n}${extra?' × '+(extra+1):''}${on?' <b style="color:var(--acc)">[장착]</b>':''} · <b>${k.sk}</b><br><small style="color:var(--acc)">스킬 【${ESK[g][0]}】 ${ESK[g][1]} (대기 ${ESK[g][3]}턴)</small><br><small>패시브 ${k.d} · 체력+${k.es[0]} 공격+${k.es[1]} 방어+${k.es[2]}</small>`,on?'해제':'장착',()=>{const o=me().hp;if(on)S.eq=S.eq.filter(x=>x!=g);else S.eq.push(g);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&(S.eq.length>=slots()||(g>100&&lordOn()))));
+    el(e,`${grade(g)} ${k.n}${extra?' × '+(extra+1):''}${on?' <b style="color:var(--acc)">[장착]</b>':''} · <b>${k.sk}</b><br><small style="color:var(--acc)">스킬 【${ESK[g][0]}】 ${ESK[g][1]} (마나 ${esMp(ESK[g])}, 대기 ${ESK[g][3]}턴)</small><br><small>패시브 ${k.d} · 체력+${k.es[0]} 공격+${k.es[1]} 방어+${k.es[2]}</small>`,on?'해제':'장착',()=>{const o=me().hp;if(on)S.eq=S.eq.filter(x=>x!=g);else S.eq.push(g);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&(S.eq.length>=slots()||(g>100&&lordOn()))));
     if(!D)sellBtn(row(),'e'+g,price(g),()=>{if(S.dup[g])S.dup[g]--;else S.own=S.own.filter(x=>x!=g)},on&&!extra)}}
   if(tab=='num'){head(e,`넘버스 (장착 ${S.neq.length}/2) · 수집 ${S.num.length}/999`);if(!S.num.length)el(e,'<small>균열의 수호자나 미믹 정수에서 얻습니다.</small>');
    const nt=document.createElement('div');nt.className='row';nt.style.cssText='margin:6px 0;flex-wrap:wrap';for(let k=0;k<10;k++){const c=S.num.filter(n=>nbk(n)==k).length;btn(nt,(k?k*100+'번대':'1~99')+(c?` (${c})`:''),()=>{numTab=k;ask=null;render()},numTab==k)}e.append(nt);
    if(!S.num.some(n=>nbk(n)==numTab))el(e,'<small>이 번호대의 넘버스가 없습니다.</small>');
-   for(const n of [...S.num].filter(n=>nbk(n)==numTab).sort((a,b)=>a-b)){const it=item(n),on=S.neq.includes(n);if(n==777){neckPanel(e);continue}if(it.once!==undefined){el(e,`${nb(n)}No.${n} <small>[일회용]</small> <b>${it.name}</b><br><small style="color:var(--gold)">사용하면: ${it.text}${ONCE[it.once][2]?'':' (던전에서만)'}</small>`,'사용',()=>useNum(n),!D&&!ONCE[it.once][2]);continue}if(it.slot){const w=S.ng[it.slot]==n;el(e,`${nb(n)}No.${n} <small>[${it.grade} · ${SN[it.slot]}]</small> <b>${it.name}</b>${w?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small><br><small style="color:var(--acc)">${WS[n]?'스킬':'특성'} 【${trait(n).name}】 ${trait(n).text}</small><br><small><i>${trait(n).lore}</i></small>`,w?'해제':'장착',()=>wearNum(n),!!D||(it.mage&&S.cls!='mag'));continue}el(e,`${nb(n)}No.${n} <small>[${it.grade}]</small> <b>${it.name}</b>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small><br><small style="color:var(--acc)">${WS[n]?'스킬':'특성'} 【${trait(n).name}】 ${trait(n).text}</small><br><small><i>${trait(n).lore}</i></small>`,on?'해제':'장착',()=>{const o=me().hp;if(on)S.neq=S.neq.filter(x=>x!=n);else S.neq.push(n);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&S.neq.length>=2))}}
+   for(const n of [...S.num].filter(n=>nbk(n)==numTab).sort((a,b)=>a-b)){const it=item(n),on=S.neq.includes(n);if(n==777){neckPanel(e);continue}if(it.once!==undefined){el(e,`${nb(n)}No.${n} <small>[일회용]</small> <b>${it.name}</b><br><small style="color:var(--gold)">사용하면: ${it.text}${ONCE[it.once][2]?'':' (던전에서만)'}</small>`,'사용',()=>useNum(n),!D&&!ONCE[it.once][2]);continue}if(it.slot){const w=S.ng[it.slot]==n;el(e,`${nb(n)}No.${n} <small>[${it.grade} · ${SN[it.slot]}]</small> <b>${it.name}</b>${w?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small><br><small style="color:var(--acc)">${WS[n]?'스킬':'특성'} 【${trait(n).name}】 ${trait(n).text}</small><br><small><i>${trait(n).lore}</i></small>`,w?'해제':'장착',()=>wearNum(n),!!D||(it.mage&&S.cls!='mag')||(S.cls=='rog'&&it.nsh));continue}el(e,`${nb(n)}No.${n} <small>[${it.grade}]</small> <b>${it.name}</b>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small><br><small style="color:var(--acc)">${WS[n]?'스킬':'특성'} 【${trait(n).name}】 ${trait(n).text}</small><br><small><i>${trait(n).lore}</i></small>`,on?'해제':'장착',()=>{const o=me().hp;if(on)S.neq=S.neq.filter(x=>x!=n);else S.neq.push(n);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&S.neq.length>=2))}}
   if(tab=='rel'){head(e,`계층보구 (장착 ${S.req.length}/1)`);if(D)el(e,'<small>장착 변경은 마을에서 할 수 있습니다.</small>');
    for(let f=1;f<=10;f++){const own=S.lords[f],on=S.req.includes(f);el(e,`${f}층 <b>${own?RELIC[f][0]:'???'}</b>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${own?rtext(f):`계층군주 「${M[100+f].n}」 토벌 시 획득`}</small>`,own&&(on?'해제':'장착'),()=>{const o=me().hp;if(on)S.req=S.req.filter(x=>x!=f);else S.req.push(f);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&(S.req.length>=1||(f==2&&S.cls!='mag'))))}}
   if(tab=='bag'){head(e,'장비');el(e,`<small>${D?'장비 변경은 마을에서 할 수 있습니다.':'무기 칸(검·지팡이·방패)은 하나만 낄 수 있습니다.'}</small>`);
-   let any=false;for(const g of GEAR)for(const t of[...(S.gear[gid(g)]||[])].sort((a,b)=>b-a)){any=true;const on=wearing(g,t);el(e,`${t}티어 ${MAT[t-1]} ${g.name}${g.mage&&S.cls!='mag'?' <small>(마법사 전용)</small>':''}${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${g.text(t-1)}</small>`,on?'해제':'장착',()=>equip(g,t),!!D||(g.mage&&S.cls!='mag'))}
-   for(const n of S.num.filter(n=>item(n).slot).sort((a,b)=>a-b)){any=true;const it=item(n),on=S.ng[it.slot]==n;el(e,`No.${n} <b>${it.name}</b> <small>[넘버스 ${SN[it.slot]}]</small>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small>${WS[n]?`<br><small style="color:var(--gold)">스킬 【${WS[n][0]}】 ${WS[n][1]}</small>`:''}`,on?'해제':'장착',()=>wearNum(n),!!D||(it.mage&&S.cls!='mag'))}
+   let any=false;for(const g of GEAR)for(const t of[...(S.gear[gid(g)]||[])].sort((a,b)=>b-a)){any=true;const on=wearing(g,t);el(e,`${t}티어 ${MAT[t-1]} ${g.name}${g.mage&&S.cls!='mag'?' <small>(마법사 전용)</small>':''}${S.cls=='rog'&&g.key=='w'&&g.kind!='shield'?' <small>(쉴더 사용 불가)</small>':''}${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${g.text(t-1)}</small>`,on?'해제':'장착',()=>equip(g,t),!!D||(g.mage&&S.cls!='mag')||(S.cls=='rog'&&g.key=='w'&&g.kind!='shield'))}
+   for(const n of S.num.filter(n=>item(n).slot).sort((a,b)=>a-b)){any=true;const it=item(n),on=S.ng[it.slot]==n;el(e,`No.${n} <b>${it.name}</b> <small>[넘버스 ${SN[it.slot]}]</small>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small>${WS[n]?`<br><small style="color:var(--gold)">스킬 【${WS[n][0]}】 ${WS[n][1]}</small>`:''}`,on?'해제':'장착',()=>wearNum(n),!!D||(it.mage&&S.cls!='mag')||(S.cls=='rog'&&it.nsh))}
    if(!any)el(e,'<small>보유한 장비가 없습니다. 마을의 대장장이에게 구매하세요.</small>');
    head(e,'소지품');el(e,`골드 <span class="g">${S.gold}</span>`);el(e,`회복 물약 × ${S.pot}`);for(const[id,n]of Object.entries(S.items))if(n)el(e,`${ITEMS[id][0]} × ${n} <small>${ITEMS[id][1]}</small>`,D&&'사용',()=>useItem(id));
    const st=Object.keys(S.corpse).sort();if(!st.length)el(e,'<small>마석 없음</small>');for(const g of st)el(e,`${g}등급 마석 × ${S.corpse[g]} <small>개당 ${M[g].gold}골드, 마을의 마석 상인에게 판매</small>`)}
@@ -841,14 +896,14 @@ function render(){
  if(picking)return roster();
  if(!S.cls)return create();
  const s=me();S.hp=Math.min(S.hp,s.hp);
- $('stat').innerHTML=`<b id="who"></b> ${cl().n} · <b>Lv.${S.lv}</b> <small>${S.lv>=MAXLV?'최대 레벨':`경험치 ${S.xp}/${need(S.lv)}`}</small><br>${D?D.f+'층':'마을'} · 체력 <b>${S.hp}/${s.hp}</b> · 공격 ${s.a} · 방어 ${s.d} · <span class="g">${S.gold}골드</span>${S.win?' · 정복자':''}<br><small>마석 ${total()}개 (6등급 ${total(6)}개)${D?.rift?' · 균열: '+D.rift.n:''}</small>`;
+ $('stat').innerHTML=`<b id="who"></b> ${cl().n} · <b>Lv.${S.lv}</b> <small>${S.lv>=MAXLV?'최대 레벨':`경험치 ${S.xp}/${need(S.lv)}`}</small><br>${D?(D.duel?'4-'+D.sub+'층':D.f+'층'):'마을'} · 체력 <b>${S.hp}/${s.hp}</b> · 공격 ${s.a} · 방어 ${s.d} · <span class="g">${S.gold}골드</span>${S.win?' · 정복자':''}<br><small>마석 ${total()}개 (6등급 ${total(6)}개)${D?.rift?' · 균열: '+D.rift.n:''}</small>`;
  $('who').textContent=S.name;
  $('dun').hidden=!D;const t=$('town');t.innerHTML='';
- if(D){draw();const k=$('skills');k.innerHTML='';for(const n of skillNums()){const q=WS[n],w=D.cd['n'+n]||0,b=document.createElement('button');b.textContent=`✦ ${q[0]}`+(w?` (${w})`:'');b.title=q[1];b.disabled=w>0;b.style.borderColor='var(--gold)';b.onclick=()=>weaponSkill(n);k.append(b)}for(const g of S.eq){const q=ESK[g];if(!q)continue;const b=document.createElement('button');b.textContent=q[0]+(D.cd[g]?` (${D.cd[g]})`:'');b.title=q[1];b.disabled=D.cd[g]>0;b.onclick=()=>essSkill(g);k.append(b)}
+ if(D){draw();const k=$('skills');k.innerHTML='';for(const n of skillNums()){const q=WS[n],w=D.cd['n'+n]||0,b=document.createElement('button');b.textContent=`✦ ${q[0]} (MP ${skMp(q)})`+(w?` [${w}]`:'');b.title=q[1];b.disabled=w>0||D.mp<skMp(q);b.style.borderColor='var(--gold)';b.onclick=()=>weaponSkill(n);k.append(b)}for(const g of S.eq){const q=ESK[g];if(!q)continue;const b=document.createElement('button');b.textContent=`${q[0]} (MP ${esMp(q)})`+(D.cd[g]?` [${D.cd[g]}]`:'');b.title=q[1];b.disabled=D.cd[g]>0||D.mp<esMp(q);b.onclick=()=>essSkill(g);k.append(b)}
   if(!D.rift)for(const[f,cost,only,g]of[[1,20,0,7],[3,15,6,5]])if(D.f==f){const b=document.createElement('button');b.textContent=`${only?only+'등급':'아무'} 마석 ${cost}개 바치기 → ${g}등급 소환 (${Math.min(total(only),cost)}/${cost})`;b.disabled=total(only)<cost;b.onclick=()=>offer(cost,only,g);k.append(b)}
   const box=$('acts');box.innerHTML='';
   for(const id of['slash','push','guard','sp',...EXTRA[S.cls]||[]]){const[n,c,d]=id=='sp'?cl().sp:ACT[id];const w=D.cd[id]||0;const b=document.createElement('button');const mp=mpOf(id);b.innerHTML=`<b>${n}</b>${mp?` (MP ${mp})`:c?' ('+c+')':''}<br><small>${d}</small>`;if(w)b.querySelector('b').textContent+=` [대기 ${w}]`;b.disabled=(mp?D.mp<mp:D.sta<c)||w>0;b.onclick=()=>act(id);box.append(b)}
-  const f=front()[0];$('foe').innerHTML=`기력 <b>${'■'.repeat(D.sta)}${'□'.repeat(10-D.sta)}</b>${S.cls=='mag'?` · 마나 <b style="color:#6fa8ff">${D.mp}/${maxMp()}</b>`:''}${D.boost?' · 반격 준비':''}${D.hide?' · 은신 중':''}${D.rageT?` · 광전사 ${D.rageT}턴`:''}${D.ward?` · 보호 ${D.ward}회`:''}${D.incense?' · 향로':''}${D.dot?.t?` · 지속 피해 ${D.dot.t}턴`:''}<br>${f?`<canvas data-g="${f.id}" width="48" height="48" style="width:48px;display:inline-block;vertical-align:middle;image-rendering:pixelated"></canvas> 대상: ${f.lord?'♛ 계층군주':f.g+'등급'} ${M[f.id].n} ${f.hp}/${f.max}${f.charge?' <b style="color:var(--bad)">⚠ 큰 공격 예고</b>':''}${f.cast?` <b style="color:var(--bad)">✸ ${(f.msk||MSK[f.id]).n} 준비</b>`:''}`:'<small>인접한 적 없음</small>'}`;
+  const f=front()[0];$('foe').innerHTML=`기력 <b>${'■'.repeat(D.sta)}${'□'.repeat(10-D.sta)}</b>${true?` · 마나 <b style="color:#6fa8ff">${D.mp}/${maxMp()}</b>`:''}${D.boost?' · 반격 준비':''}${D.hide?' · 은신 중':''}${D.rageT?` · 광전사 ${D.rageT}턴`:''}${D.ward?` · 보호 ${D.ward}회`:''}${D.incense?' · 향로':''}${D.dot?.t?` · 지속 피해 ${D.dot.t}턴`:''}<br>${f?`<canvas data-g="${f.id}" width="48" height="48" style="width:48px;display:inline-block;vertical-align:middle;image-rendering:pixelated"></canvas> 대상: ${f.lord?'♛ 계층군주':f.g+'등급'} ${M[f.id].n} ${f.hp}/${f.max}${f.charge?' <b style="color:var(--bad)">⚠ 큰 공격 예고</b>':''}${f.cast?` <b style="color:var(--bad)">✸ ${(f.msk||MSK[f.id]).n} 준비</b>`:''}`:'<small>인접한 적 없음</small>'}`;
   const pc=$('foe').querySelector('canvas');if(pc)sprite(pc.getContext('2d'),f.id,0,0,48,M[f.id].c);
   if(!D.rift){const f=D.f,alive=D.mon.some(m=>m.lord),b=document.createElement('button');
    const need=Object.entries(LORD[f].cost).sort((a,b)=>b[0]-a[0]).map(([g,n])=>`${g}등급 ${Math.min(total(+g),n)}/${n}`).join(' · ');
