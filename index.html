@@ -1,0 +1,890 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Dungeon and Pixel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: status, map, controls; panels below */
+:root{--bg:#171c22;--panel:#222a33;--line:#3a4654;--fg:#e8e4d8;--mute:#97a3b0;--acc:#5fd0c0;--gold:#e6bc55;--bad:#e5685c;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+main{max-width:460px;margin:auto;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:20px;margin:0 0 6px;color:var(--acc)} h2{font-size:15px;margin:16px 0 6px}
+button{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:9px 12px;font:inherit;cursor:pointer}
+button:disabled{opacity:.4} button:focus-visible{outline:2px solid var(--acc)}
+canvas{width:100%;aspect-ratio:1;display:block;border:1px solid var(--line);touch-action:manipulation}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.item{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.item>span{min-width:0}
+small{color:var(--mute)} .g{color:var(--gold)}
+#pad{display:grid;grid-template-columns:repeat(3,64px);gap:5px;justify-content:center;margin:8px 0;user-select:none}
+#pad button{height:48px;touch-action:manipulation}
+.item small{line-height:1.5}
+.item>span{flex:1}.item button{flex:none;white-space:nowrap}
+#acts{display:grid;grid-template-columns:repeat(2,1fr);gap:5px;margin-top:6px}#acts button{text-align:left;line-height:1.3;min-width:0}
+input{font:inherit;padding:9px;width:100%;box-sizing:border-box;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:6px}
+#log{font-size:13px;color:var(--mute);min-height:80px;margin-top:8px}
+</style>
+<main>
+<h1>Dungeon and Pixel</h1>
+<div id="stat"></div>
+<div id="dun" hidden><canvas id="c" width="352" height="352" style="image-rendering:pixelated"></canvas>
+<div id="foe" style="margin-top:6px"></div><div id="acts"></div>
+<div class="row" id="skills" style="margin-top:6px"></div>
+<div id="pad"><span></span><button data-d="0,-1">▲</button><span></span><button data-d="-1,0">◀</button><button data-d="0,0">대기</button><button data-d="1,0">▶</button><span></span><button data-d="0,1">▼</button><span></span></div>
+<div class="row"><button id="pot"></button><button id="home">마을로 귀환 (1턴)</button></div></div>
+<div id="log" aria-live="polite"></div>
+<div id="town"></div>
+<div id="ess"></div>
+</main>
+<script>
+let N=29;const V=11,T=32;
+// 등급별 몬스터 (인덱스 = 등급)
+const M={
+9:{n:'슬라임',hp:12,a:4,c:'#7fcf6a',drop:2,gold:6,es:[8,1,0],sk:'재생',d:'3턴마다 체력 2 회복'},
+8:{n:'동굴쥐',hp:20,a:6,c:'#b49a82',drop:2.3,gold:11,es:[12,2,0],sk:'날쌘 발',d:'공격 12% 회피'},
+7:{n:'고블린 대장',hp:34,a:10,c:'#c9b43f',drop:2.5,gold:22,es:[18,3,1],sk:'흥정',d:'마석 판매가 +20%'},
+6:{n:'해골 병사',hp:72,a:20,c:'#d9d9d0',drop:3,gold:38,es:[28,5,2],sk:'강타',d:'인접한 적에게 1.5배 피해',cd:10},
+5:{n:'그림자 늑대',hp:115,a:30,c:'#7c86c9',drop:5,gold:65,es:[40,7,3],sk:'연속 공격',d:'25% 확률로 두 번 공격'},
+4:{n:'오크 전사',hp:230,a:50,c:'#5e9e74',drop:7,gold:115,es:[60,10,5],sk:'전투 함성',d:'체력 35% 회복',cd:20},
+3:{n:'바위 골렘',hp:640,a:96,c:'#a07455',drop:8,gold:210,es:[100,13,10],sk:'돌 피부',d:'받는 피해 10% 감소'},
+2:{n:'와이번',hp:850,a:108,c:'#d9683f',drop:10,gold:400,es:[150,22,13],sk:'화염 숨결',d:'주변 8칸의 적에게 2배 피해',cd:12},
+1:{n:'고룡',hp:2500,a:162,c:'#c23b55',drop:15,gold:2000,es:[300,40,25],sk:'흡혈',d:'준 피해의 10% 회복'}};
+// 추가 몬스터: id = 10 + 등급. [id, 이름, 체력배율, 공격배율, 색, 스킬명, 효과, 수치, 설명]
+for(const[id,n,h,a,c,sk,kind,v,d]of[
+ [26,'화염 임프',.8,1.2,'#e0524a','잔불','crit',8,'치명타 확률 +8%'],
+ [25,'가고일',1.3,.85,'#8d99a6','석상 피부','thorn',25,'받은 피해의 25% 반사'],
+ [24,'미노타우로스',1.2,1,'#b0623a','광전사의 피','vamp',5,'준 피해의 5% 회복'],
+ [23,'서리 정령',.85,1.1,'#8fd8f0','안개 몸','dodge',15,'공격 15% 회피'],
+ [22,'히드라',1.35,.85,'#4f9a58','머리 재생','regen',12,'3턴마다 체력 12 회복'],
+ [21,'리치',.85,1.15,'#5fb8a8','영혼 수확','xp',50,'경험치 50% 증가'],
+ [31,'레비아탄',1.25,.95,'#2f7fb0','심해의 비늘','regen',18,'3턴마다 체력 18 회복'],
+ [49,'꼬마 버섯불',0.8,1.2,'#ff9d3a','작은 불씨','crit',3,'치명타 확률 +3%'],
+ [59,'진흙 두꺼비',1.35,0.85,'#8a7a42','끈적한 피부','thorn',6,'받은 피해의 6% 반사'],
+ [48,'동굴 거북',1.5,0.75,'#5f9a7a','등딱지','thorn',10,'받은 피해의 10% 반사'],
+ [58,'들개',0.8,1.2,'#c08a50','사냥 본능','crit',5,'치명타 확률 +5%'],
+ [47,'도적 까마귀',0.8,1.15,'#4a4f66','반짝이 수집','gold',22,'마석 판매가 +22%'],
+ [57,'미라',1.35,0.85,'#d8c89a','고대의 붕대','regen',2,'3턴마다 체력 2 회복'],
+ [46,'전갈',0.95,1.15,'#d0703a','독침','crit',9,'치명타 확률 +9%'],
+ [56,'유령',0.8,1.05,'#b8d8e8','흐릿한 몸','dodge',9,'공격 9% 회피'],
+ [45,'멧돼지',1.25,0.95,'#8a5440','돌진 근성','regen',6,'3턴마다 체력 6 회복'],
+ [55,'흡혈귀',0.9,1.1,'#a83a5a','밤의 갈증','vamp',5,'준 피해의 5% 회복'],
+ [44,'트롤',1.35,0.85,'#6aa06a','왕성한 재생','regen',9,'3턴마다 체력 9 회복'],
+ [54,'암살자',0.75,1.25,'#59486e','급소 감각','crit',16,'치명타 확률 +16%'],
+ [43,'용암 거인',1.1,1,'#c0452a','용암 갑주','thorn',30,'받은 피해의 30% 반사'],
+ [53,'메두사',0.85,1.1,'#7ab04a','뱀의 시선','dodge',13,'공격 13% 회피'],
+ [42,'불사조',0.85,1.1,'#ff6a2a','불사의 깃털','regen',14,'3턴마다 체력 14 회복'],
+ [52,'크라켄',1.3,0.9,'#a0508a','심연의 촉수','vamp',7,'준 피해의 7% 회복'],
+ [41,'타락 천사',0.9,1.05,'#c8c0e8','타락한 후광','dodge',18,'공격 18% 회피'],
+ [51,'베헤모스',1.35,0.9,'#7a5a3a','대지의 육체','thorn',45,'받은 피해의 45% 반사'],
+ [35,'미믹',1.3,1.1,'#b5793a','보물 상자','',0,'일회용'],
+ [19,'독버섯',1.4,.8,'#b06ac9','포자 회복','regen',1,'3턴마다 체력 1 회복'],
+ [18,'흡혈 박쥐',.75,1.2,'#8a5a9e','피의 송곳니','vamp',2,'준 피해의 2% 회복'],
+ [17,'코볼트 도굴꾼',.9,1.05,'#d08a5a','도굴 감각','gold',25,'마석 판매가 +25%'],
+ [16,'좀비',1.45,.8,'#86a878','끈질긴 생명','regen',3,'3턴마다 체력 3 회복'],
+ [15,'독거미',.8,1.2,'#8d4fa8','약점 포착','crit',12,'치명타 확률 +12%'],
+ [14,'리자드맨',1,1.05,'#3fa89a','비늘 흘리기','dodge',12,'공격 12% 회피'],
+ [13,'가시 거인',1.2,.9,'#8f9a4a','가시 갑옷','thorn',35,'받은 피해의 35% 반사'],
+ [12,'사신',.8,1.2,'#6d6a8f','처형자의 눈','crit',22,'치명타 확률 +22%'],
+ [11,'마왕 기사',1.1,.95,'#7a45d0','영혼 흡수','vamp',8,'준 피해의 8% 회복']]){const b=M[id%10];M[id]={...b,n,c,sk,d,cd:0,bonus:[kind,v],hp:Math.round(b.hp*h),a:Math.round(b.a*a)}}
+const SPAWN=[,{9:85,8:15},{9:14.5,8:80,7:5,6:.5},{7:65,6:35},{7:15,6:75,5:10},{4:10,5:27,6:36,7:18,8:7.2,9:1.8},{3:3,4:17,5:40,6:40},{2:3,3:7,4:80,5:10},{2:10,3:60,4:30},{1:3,2:30,3:67},{1:10,2:90}];
+const MAT=['나무','구리','강철','미스릴','오리하르콘','성은 아다만티움'];
+const PRICE=[30,150,600,1800,35000,150000],WA=[3,7,13,22,50,85],AD=[1,2,5,9,22,36],AH=[4,15,34,68,170,290];
+const fresh=()=>({neck:0,gold:0,w:0,a:0,pot:2,cls:null,name:'',mimic:0,numv:2,wk:'sword',ng:{},gear:{},sh:0,he:0,bo:0,items:{},elix:{},kills:{},lords:{},req:[],dup:{},lv:1,xp:0,corpse:{},num:[],neq:[],own:[],eq:[],max:1,hp:50,win:false});
+const MAXCH=6;
+function norm(x){const c={...fresh(),...x};
+ for(const[id,k]of[['smoke',90],['rage',100],['ward',120],['map',20],['sand',70],['clover',250],['incense',600],['dice',50]])if(c.items[id]){c.gold+=c.items[id]*k*c.max;delete c.items[id]}
+ // 예전 별도 방패 칸: 무기가 없으면 손에 들고, 있으면 환불
+ if(c.sh){if(!c.w){c.w=c.sh;c.wk='shield'}else c.gold+=Math.round([30,150,600,1800,5000,15000][c.sh-1]*.8);c.sh=0}
+ for(const[id,k]of[['big',60],['bomb',80],['ice',90],['home',70]])if(c.items[id]){c.gold+=c.items[id]*k*c.max;delete c.items[id]}
+ for(const n of Object.values(c.elix||{}))c.gold+=250*n*(n+1);c.elix={};
+ c.neq=c.neq.filter(n=>n!=777);
+ c.eq=c.eq.filter((i,k)=>i<=100||c.eq.findIndex(j=>j>100)==k);
+ // 예전 1~9999 번호는 같은 강함 순위의 1~999 번호로 변환
+ if(x.numv!==2){const f=n=>Math.max(1,Math.ceil(n*999/9999));c.num=[...new Set((x.num||[]).map(f))];c.neq=[...new Set((x.neq||[]).map(f))];c.numv=2}c.req=c.req.slice(0,1);if(c.lv>=10){c.lv=10;c.xp=0}if(c.eq.length>Math.min(c.lv,9))c.eq=[...c.eq].sort((a,b)=>a%10-b%10).slice(0,Math.min(c.lv,9));
+ // 예전 저장: 착용 중이던 장비를 보유 목록에 등록
+ if(!x.gear){c.gear={};if(c.w)c.gear[c.wk]=[c.w];for(const k of['a','he','bo'])if(c[k])c.gear[k]=[c[k]]}return c}
+let C={cur:0,list:[]},S=fresh(),picking=false;
+try{const x=JSON.parse(localStorage.getItem('essdun2'));if(x&&x.list?.length)C=x;else{const o=JSON.parse(localStorage.getItem('essdun'));if(o&&o.own)C.list=[o]}}catch(e){}
+C.list=C.list.map(norm);if(!C.list[C.cur])C.cur=0;if(C.list.length)S=C.list[C.cur];else C.list=[S];
+const save=()=>{C.list[C.cur]=S;try{localStorage.setItem('essdun2',JSON.stringify(C))}catch(e){}};
+let D=null,logs=[];
+const $=id=>document.getElementById(id),R=n=>Math.random()*n|0,has=g=>S.eq.includes(g);
+const say=m=>{logs.unshift(m);logs.length=Math.min(logs.length,8)};
+const CLS={
+ war:{n:'전사',d:'체력과 방어가 높음',hp:80,a:5,df:3,sp:['분쇄 일격',5,'바로 옆 가장 약한 적 하나에게 2.6배']},
+ rog:{n:'도적',d:'치명타 20%, 회피 10%',hp:55,a:7,df:1,sp:['급소 찌르기',5,'2.2배, 예고 중인 적에게는 4배']},
+ mag:{n:'마법사',d:'체력은 낮지만 멀리서 공격',hp:45,a:7,df:0,sp:['마력탄',5,'4칸 안의 가장 가까운 적에게 1.7배']}};
+// 행동: 이름, 기력 소모, 설명
+const ACT={slash:['베기',0,'1배, 기력 +2'],push:['밀쳐내기',4,'0.3배, 밀고 예고 취소. 수호자·1등급은 50%',5],
+ poison:['독칼',3,'0.8배, 5턴간 중독 피해',3],hide:['그림자 숨기',5,'3턴 은신, 은신 중 첫 공격 2.5배',10],
+ fire:['화염구',12,'4칸 안의 적과 그 주변에 1.4배',4],frost:['서리 파동',10,'2칸 안 적 0.5배, 1턴 빙결',8],charge:['돌진',4,'4칸 안의 적에게 달려가 1.8배, 1턴 기절',5],roar:['전투 함성',3,'4턴간 공격 +40%, 체력 10% 회복',9],
+ arcane:['비전 폭발',25,'3칸 안의 모든 적에게 2.4배',10],blink:['점멸',8,'먼 곳으로 순간이동, 2턴 은신',7],guard:['방어 태세',0,'피해 75% 감소, 기력 +4, 다음 공격 +50%']};
+const EXTRA={rog:['poison','hide'],mag:['arcane','blink']};
+const dist=m=>Math.abs(m.x-D.x)+Math.abs(m.y-D.y);
+const cl=()=>CLS[S.cls||'war'];
+const adj=()=>D.mon.filter(m=>Math.max(Math.abs(m.x-D.x),Math.abs(m.y-D.y))==1);
+const front=()=>D.mon.filter(m=>Math.abs(m.x-D.x)+Math.abs(m.y-D.y)==1).sort((a,b)=>(b.charge||0)-(a.charge||0)||a.hp-b.hp);
+const MPC={sp:5,fire:12,frost:10,arcane:25,blink:8};
+const mpOf=id=>S.cls=='mag'&&MPC[id]||0;
+const maxMp=()=>S.cls=='mag'?30+S.lv*6+(S.w&&S.wk=='hammer'?S.w*12:0)+worn().filter(n=>item(n).mage).length*40+(S.req.includes(2)?30:0):0;
+function act(id){
+ if(!D)return;const cost=id=='sp'?cl().sp[1]:ACT[id][1],mp=mpOf(id);if(mp?D.mp<mp:D.sta<cost){say(mp?'마나가 부족합니다.':'기력이 부족합니다.');return render()}
+ if(D.cd[id]>0)return;const wait=ACT[id]?.[3];
+ if(id=='hide'){D.sta-=cost;D.cd.hide=wait+1;D.hide=4;add('ring',D.x,D.y,{c:'#8a7bb0',r:20});say('【그림자 숨기】 모습을 감춥니다.');return endTurn()}
+ let t;const boost=D.boost?1.5:1;
+ if(id=='roar'){D.sta-=cost;D.cd.roar=wait+1;D.rageT=Math.max(D.rageT||0,5);S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*.1));add('ring',D.x,D.y,{c:'#ff8a5a',r:30});say('【전투 함성】 사기가 오릅니다!');return endTurn()}
+ if(id=='blink'){const p=spot();if(!p){say('이동할 곳이 없습니다.');return render()}D.mp-=mpOf(id);D.cd.blink=wait+1;add('ring',D.x,D.y,{c:'#9a8cff',r:24});D.x=p[0];D.y=p[1];D.hide=3;add('ring',D.x,D.y,{c:'#9a8cff',r:24});say('【점멸】 먼 곳으로 순간이동합니다.');return endTurn()}
+ if(id=='guard'){add('ring',D.x,D.y,{c:'#e6bc55',r:8});D.guard=true;D.boost=true;D.sta=Math.min(10,D.sta+4);say('방어 태세를 취합니다.');fire('guard');return endTurn()}
+ if(id=='sp'&&S.cls=='war')t=adj().sort((a,b)=>a.hp-b.hp).slice(0,1);
+ else if(id=='charge'){const c=D.mon.filter(m=>dist(m)<=4).sort((a,b)=>dist(a)-dist(b))[0];t=[];if(c){if(Math.max(Math.abs(c.x-D.x),Math.abs(c.y-D.y))>1){const cells=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]].map(([a,b])=>[c.x+a,c.y+b]).filter(p=>free(p[0],p[1])).sort((a,b)=>Math.abs(a[0]-D.x)+Math.abs(a[1]-D.y)-Math.abs(b[0]-D.x)-Math.abs(b[1]-D.y));if(!cells.length){say('다가갈 수 없습니다.');return render()}add('ring',D.x,D.y,{c:'#ff8a5a',r:20});D.x=cells[0][0];D.y=cells[0][1]}t=[c]}}
+ else if(id=='arcane'){t=D.mon.filter(m=>dist(m)<=3);if(t.length)add('ring',D.x,D.y,{c:'#b58cff',r:70})}
+ else if(id=='sp'&&S.cls=='mag')t=D.mon.map(m=>[Math.abs(m.x-D.x)+Math.abs(m.y-D.y),m]).filter(q=>q[0]<=4).sort((a,b)=>a[0]-b[0]).slice(0,1).map(q=>q[1]);
+ else if(id=='fire'){const c=D.mon.filter(m=>dist(m)<=4).sort((a,b)=>dist(a)-dist(b))[0];t=c?D.mon.filter(m=>Math.max(Math.abs(m.x-c.x),Math.abs(m.y-c.y))<=1):[];if(c){add('bolt',D.x,D.y,{tx:c.x,ty:c.y});add('ring',c.x,c.y,{c:'#ff8a3d',r:36},180)}}
+ else if(id=='frost'){t=D.mon.filter(m=>dist(m)<=2);if(t.length)add('ring',D.x,D.y,{c:'#8fd8f0',r:60})}
+ else t=front().slice(0,1);
+ if(!t.length){say('공격할 수 있는 적이 없습니다.');return render()}
+ if(mp)D.mp-=mp;else D.sta-=cost;D.boost=false;if(wait)D.cd[id]=wait+1;if(id=='slash'){D.sta=Math.min(10,D.sta+2);if(S.cls=='mag')D.mp=Math.min(maxMp(),D.mp+2)}
+ say(`【${id=='sp'?cl().sp[0]:ACT[id][0]}】`);
+ if(id=='sp'&&S.cls=='war')add('ring',D.x,D.y,{c:'#5fa8ff',r:34});
+ for(const m of t){
+  if(id=='sp'&&S.cls=='mag')add('bolt',D.x,D.y,{tx:m.x,ty:m.y});
+  const mult={slash:1,push:.3,poison:.8,fire:1.4,frost:.5,charge:1.8,arcane:2.4}[id]||(S.cls=='war'?2.6:S.cls=='mag'?1.7:m.charge||m.cast?4:2.2);
+  hit(m,mult*boost);
+  if(id=='slash'&&has(5)&&m.hp>0&&Math.random()<.1)hit(m,1);
+  if(id=='push'&&m.hp>0){const a=Math.sign(m.x-D.x),b=Math.sign(m.y-D.y);if(free(m.x+a,m.y+b)){m.x+=a;m.y+=b}if(!(m.boss||m.lord||m.g==1)||Math.random()<.5){m.stun=1;m.charge=0;m.cast=0}else say(`${M[m.id].n}은(는) 버텨냈습니다!`)}
+  if(id=='poison'&&m.hp>0){m.poison=5;m.pdmg=Math.max(1,Math.round(me().a*.3))}
+  if((id=='frost'||id=='charge')&&m.hp>0){m.stun=1;m.charge=0;m.cast=0}
+ }
+ endTurn()
+}
+const XP={9:3,8:5,7:9,6:15,5:25,4:42,3:70,2:120,1:600},MAXLV=10;
+const need=l=>[200, 649, 1289, 2108, 3087, 4206, 5464, 6853, 8370][l-1]||0,slots=()=>Math.min(S.lv,9);
+function gain(v){if(S.lv>=MAXLV)return;S.xp+=v;while(S.lv<MAXLV&&S.xp>=need(S.lv)){S.xp-=need(S.lv);S.lv++;let m=`▲ 레벨 ${S.lv}! 체력+12 공격+2 방어+1`;
+  if(S.lv<=9){m+=`, 정수칸 ${slots()}칸`;const g=S.own.filter(g=>!S.eq.includes(g)).sort((a,b)=>a%10-b%10)[0];if(g){S.eq.push(g);m+=` (${M[g].n} 정수 자동 장착)`}}
+  S.hp=me().hp;say(m);if(D)add('ring',D.x,D.y,{c:'#ffd34d',r:40}),add('num',D.x,D.y,{v:'LEVEL UP',c:'#ffd34d',big:true},300)}
+ if(S.lv>=MAXLV)S.xp=0}
+// 방어력은 비율 감소, 최대 40%
+const block=(d,a)=>Math.min(.25,d/(d+a*5));
+function me(){const up=S.lv-1,boost=typeof D!='undefined'&&D&&D.rageT?1.5:1;let hp=cl().hp+up*12,a=cl().a+up*2,d=cl().df+up;a+=watk();if(S.a){d+=AD[S.a-1];hp+=AH[S.a-1]}if(S.w&&S.wk=='shield')d+=SH[S.w-1];if(S.he)hp+=HE[S.he-1];for(const g of S.eq){const e=M[g].es;hp+=e[0];a+=e[1];d+=e[2]}for(const n of worn())for(const[k,v]of item(n).t){if(k=='a')a+=v;if(k=='d')d+=v;if(k=='hp')hp+=v}hp+=rv('hp');a+=rv('a');d+=rv('d');hp=Math.round(hp*(1+nv('php')/100));a=Math.round(a*(1+nv('pa')/100)*boost);d=Math.round(d*(1+nv('pd')/100));return{hp,a,d}}
+// 넘버스: 번호가 같으면 항상 같은 아이템, 번호가 낮을수록 강함
+const KIND={a:['공격',60],d:['방어',35],hp:['최대 체력',300],crit:['치명타(2배) 확률%',30],vamp:['흡혈%',12],dodge:['회피%',15],gold:['마석 판매가%',60],luck:['',0],thorn:['받은 피해 반사%',50],regen:['3턴마다 회복',18],
+ pa:['공격 증가%',25],pd:['방어 증가%',30],php:['최대 체력 증가%',25],xp:['경험치 증가%',80],boss:['강적(군주·수호자·1등급) 피해%',50],double:['추가타 확률%',25],sta:['추가 기력 회복 확률%',60],kheal:['처치 시 체력 회복%',15],dr:['받는 피해 감소%',15],stone:['마석 추가 획득 확률%',60]};
+const NA='핏빛,서리,공허의,태양,속삭이는,잊힌,폭풍,심연의,황혼,굶주린,새벽,저주받은,축복받은,부서진,영원한,그림자,불타는,얼어붙은,천둥,달빛,별빛,녹슨,찬란한,고요한,미친,왕실의,고대의,피안의,여명,종말의'.split(',');
+const NB='용,늑대,까마귀,뱀,거인,마녀,기사,현자,도적,사제,해적,황제,망자,정령,악마,천사,사냥꾼,광대,대장장이,예언자'.split(',');
+const NC='반지,목걸이,부적,왕관,장갑,나침반,가면,구슬,단검,성배,깃털,열쇠,거울,모래시계,인장,귀걸이,팔찌,등불,뿔피리,주사위,검,방패,지팡이,갑옷'.split(',');
+const MAIN={검:'a',방패:'d',지팡이:'boss',갑옷:'hp'};
+// 전설 번호: 고유 이름, 효과 1.3배
+const LEG={4:'불길한 종의 철퇴',5:'다섯 맹약의 방패',6:'육각 봉인검',8:'팔방의 철벽',10:'열 서약의 왕관',12:'열두 별자리',14:'반달의 약속',17:'열일곱 번의 새벽',19:'황혼의 문지기',22:'두 마리 백조',23:'비밀의 스물셋',24:'하루의 끝',25:'은빛 사반세기',27:'요절한 음유시인의 현',30:'서른 닢의 대가',31:'폭풍 전야',36:'서른여섯 계책',40:'사막의 사십 일',44:'겹친 죽음',49:'사십구일의 등불',52:'한 벌의 운명',55:'쌍오 방패',60:'시간의 톱니',64:'예순네 칸의 전장',69:'뒤집힌 태극',70:'일흔 번의 용서',72:'일흔두 마신의 인장',80:'팔십일간의 항해',90:'직각의 칼날',101:'첫걸음 너머',108:'백팔 번뇌의 염주',110:'수호자의 호출',119:'불을 끄는 자',121:'대칭의 탑',144:'열두 겹의 성벽',200:'이백 년의 잠',202:'쌍둥이 관문',256:'마도 연산핵',300:'삼백 용사의 창',314:'끝나지 않는 원',365:'한 해의 수레바퀴',369:'세 배의 박자',400:'사백 개의 눈',420:'안개 향로',444:'세 겹의 흉조',451:'타오르는 서고',512:'겹겹의 수정',555:'오월의 폭풍',600:'육백 리의 질주',606:'되돌아온 편지',700:'칠백의 은화',707:'쌍칠의 문',729:'아홉의 세제곱',800:'팔백 번째 파도',808:'부활의 북',900:'구백의 장막',911:'긴급한 부름',987:'황금 나선',1:'태초의 성검',2:'신살자의 창',3:'삼위의 흉갑',7:'일곱 별의 활',9:'아홉 꼬리의 채찍',11:'쌍둥이 달',13:'열세 번째 사도',21:'승부사의 패',33:'현자의 마지막 장',42:'모든 것의 해답',50:'반쪽짜리 태양',66:'타락의 인장',77:'쌍칠 성배',88:'무한의 고리',99:'백 번째를 기다리는 자',100:'백인장의 훈장',111:'삼지창의 파편',123:'시작의 발걸음',222:'거울 속의 나',333:'세 번의 기적',404:'사라진 유물',500:'오백 년의 맹세',666:'마왕의 심장 조각',777:'포르투나의 목걸이',888:'황금 두꺼비',999:'끝의 직전'};
+const cache={};
+// 장비형 넘버스: 이름의 종류가 무기·갑옷·투구인 번호
+const GSLOT={검:'w',단검:'w',지팡이:'w',방패:'w',갑옷:'a',왕관:'he',가면:'he'},SN={w:'무기',a:'갑옷',he:'투구'};
+// No.200~599 장비형 넘버스의 기본 능력치는 대장장이 6티어, 600~999는 5티어 수준
+function tierBase(i,type){const w=WA[i],f=i>=4?.7:1;return tierRaw(i,type,w).map(([k,v])=>['a','d','hp','dr'].includes(k)?[k,Math.round(v*f)]:[k,v])}
+function tierRaw(i,type,w){return type=='방패'?[['a',Math.round(w*.6)],['d',SH[i]],['dr',SHR[i]]]:type=='지팡이'?[['a',Math.round(w*1.2)],['boss',(i+1)*4]]:GSLOT[type]=='w'?[['a',w],['crit',(i+1)*2]]:type=='갑옷'?[['d',AD[i]],['hp',AH[i]]]:[['hp',HE[i]]]}
+// No.1~199: 6티어의 1.5배(199번)~3.5배(1번). 기존 기본치가 더 높으면 그쪽을 사용
+function topBase(n,type,p){const m=1.1+1.0*(199-n)/198,o=new Map(base(type,p));for(const[k,v]of tierBase(5,type))o.set(k,Math.max(o.get(k)||0,Math.round(v*m)));return[...o]}
+function base(type,p){const v=(a,b)=>Math.round(a+b*p);return type=='방패'?[['a',v(8,60)],['d',v(8,35)]]:type=='지팡이'?[['a',v(18,130)]]:GSLOT[type]=='w'?[['a',v(15,110)]]:type=='갑옷'?[['d',v(5,35)],['hp',v(40,260)]]:[['hp',v(30,250)]]}
+const worn=()=>[...S.neq,...Object.values(S.ng).filter(Boolean)];
+function wearNum(n){const it=item(n),k=it.slot,o=me().hp,on=S.ng[k]==n;if(it.mage&&S.cls!='mag'){say('마법사 전용 장비입니다.');return render()}if(on)delete S.ng[k];else{S.ng[k]=n;S[k]=0}S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));say(`No.${n} ${it.name} ${on?'해제':'장착'}`);done()}
+const once=n=>n%7==0&&!LEG[n];
+// 장착 중이던 번호가 일회용이 되었으면 해제 (정의 이후에 실행)
+for(const c of C.list)c.neq=c.neq.filter(n=>!once(n));
+function fixGearNums(){for(const c of C.list){if(c.cls!='mag'){c.req=(c.req||[]).filter(f=>f!=2);if(c.wk=='hammer'){c.w=0;c.wk='sword'}if(c.ng.w&&item(c.ng.w).mage){c.ng={...c.ng};delete c.ng.w}}}for(const c of C.list)c.neq=c.neq.filter(n=>{const k=item(n).slot;if(!k)return true;if(!c.ng[k]&&!c[k])c.ng={...c.ng,[k]:n};return false})}
+// 일회용 효과: [이름, 설명(p=강함 0~1), 마을에서 사용 가능, 실행]
+const ONCE=[
+ ['성자의 눈물',p=>'체력·기력·재사용 대기 전부 회복',0,p=>{S.hp=me().hp;D.sta=10;D.mp=maxMp();D.cd={};D.dot=null}],
+ ['심판의 빛',p=>`5칸 안의 모든 적에게 공격력의 ${Math.round(200+600*p)}% 피해`,0,p=>{for(const m of D.mon.filter(m=>dist(m)<=5))zap(m,2+6*p,'#fff3a0')}],
+ ['멈춘 시계',p=>`모든 적을 ${Math.round(3+4*p)}턴 정지 (군주 제외)`,0,p=>{for(const m of D.mon)if(!m.lord){m.stun=Math.round(3+4*p);m.charge=0;m.cast=0}}],
+ ['황금 상자',p=>`골드 ${Math.round(1000+20000*p)} 획득`,1,p=>{S.gold+=Math.round(1000+20000*p)}],
+ ['지혜의 책',p=>`경험치 ${Math.round(300+3000*p)} 획득`,1,p=>gain(Math.round(300+3000*p))],
+ ['광전사의 피',p=>`${Math.round(10+20*p)}턴 동안 공격 +50%`,0,p=>{D.rageT=Math.round(10+20*p)+1}],
+ ['절대 방패',p=>`적의 공격 ${Math.round(3+5*p)}번 무효`,0,p=>{D.ward=Math.round(3+5*p)}],
+ ['얼음 폭풍',p=>`5칸 안의 적에게 공격력의 ${Math.round(100+300*p)}% 피해, ${Math.round(2+2*p)}턴 정지 (군주 제외)`,0,p=>{for(const m of D.mon.filter(m=>dist(m)<=5)){if(!m.lord){m.stun=Math.round(2+2*p);m.charge=0;m.cast=0}zap(m,1+3*p,'#8fd8f0')}}],
+ ['군주의 부름',p=>'이 층의 계층군주를 즉시 불러냄',0,p=>{D.callLord=true}],
+ ['마석 폭우',p=>`6등급 마석 ${Math.round(5+25*p)}개 획득`,1,p=>{S.corpse[6]=(S.corpse[6]||0)+Math.round(5+25*p)}]];
+function useNum(n){
+ if(!S.num.includes(n)||!once(n))return;const q=item(n),e=ONCE[q.once];
+ if(!D&&!e[2]){say('던전 안에서만 쓸 수 있습니다.');return render()}
+ if(q.once==8&&(D.rift||D.mon.some(m=>m.lord))){say('지금은 군주를 부를 수 없습니다.');return render()}
+ S.num=S.num.filter(x=>x!=n);say(`✧ No.${n} 【${e[0]}】 사용! 아이템이 사라졌습니다.`);e[3](q.p);
+ if(!D)return done();
+ if(D.callLord){D.callLord=false;return summonLord(true)}
+ endTurn()
+}
+const NBC=['#9aa7b4','#e0b85a','#e08a4a','#d9605a','#c76bd6','#6aa0e8','#4fc3b0','#7fcf6a','#c9c04a','#ff7ab8'];
+const nb=n=>{const k=n>=1000?9:n>=100?Math.floor(n/100):0;return `<small style="border:1px solid ${NBC[k]};color:${NBC[k]};border-radius:4px;padding:0 4px;margin-right:4px">${k?k*100+'번대':'1~99'}</small>`};
+// 장비로 장착하는 전설 (방어구·투구·방패·무기). 스킬은 그대로 사용 가능
+const LEGT={};for(const[t,l]of[['갑옷',[3,8,23,121,144,200,444,512,900]],['왕관',[10,52,69,202,400,420,911,108]],['방패',[5,55,606]],['검',[1,2,4,6,7,9,90,300,27,314]]])for(const n of l)LEGT[n]=t;
+function item(n){if(cache[n])return cache[n];
+ if(n==777)return cache[n]={name:'★ 포르투나의 목걸이',t:[],grade:'일회용',text:'일회용. 착용 효과 없음. 17만 골드 상당의 아이템을 넣으면 No.1~38 중 하나가 나오고 목걸이는 사라집니다.'};
+ if(once(n)){const k=n/7%10|0,p=(.15+.85*(1-n/1000)**2)*.85,e=ONCE[k];return cache[n]={name:`${e[0]} (일회용)`,t:[],once:k,p,grade:'일회용',text:e[1](p)}}let h=n*2654435761>>>0;const rnd=m=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return h%m};for(let i=0;i<4;i++)rnd(2);
+ const keys=Object.keys(KIND),t=[],leg=LEG[n],p=(.15+.85*(1-n/1000)**2)*(leg?1.3:1)*.65,count=(n<=10?4:n<=100?3:n<=400?2:1)+(leg?1:0);
+ const i=n*7919%14400,type=NC[i/600|0];
+ if(MAIN[type]&&!leg){const k=MAIN[type];t.push([k,Math.max(1,Math.round(KIND[k][1]*p))])}
+ while(t.length<count){const k=keys[rnd(keys.length)];if(!t.some(x=>x[0]==k))t.push([k,Math.max(1,Math.round(KIND[k][1]*p))])}
+ const name=leg?'★ '+leg:`${NA[i%30]} ${NB[(i/30|0)%20]}의 ${type}`;
+ const grade=leg?'전설':n<=10?'신화':n<=100?'영웅':n<=400?'희귀':'일반';
+ const li=t.findIndex(x=>x[0]=='luck');if(li>=0){const alt=['crit','vamp','dodge','double','thorn','boss','dr','xp','pa'];for(let i=0;i<9;i++){const k=alt[(n+i)%9];if(!t.some(x=>x[0]==k)){t[li]=[k,Math.max(1,Math.round(KIND[k][1]*p))];break}}}
+ // 1~10번은 모두 무기
+ const lt=LEGT[n],slot=lt?GSLOT[lt]:leg?undefined:GSLOT[type];if(slot)for(const[k,v]of(n>=200?tierBase(n>=600?4:5,lt||type):topBase(n,lt||type,p))){const q=t.find(x=>x[0]==k);if(q)q[1]+=v;else t.push([k,v])}
+ const mage=!!slot&&(lt||type)=='지팡이';return cache[n]={name:mage?name+' [마법사 전용]':name,t,slot,grade,mage,text:(mage?'최대 마나 +40, ':'')+t.map(([k,v])=>KIND[k][0]+' +'+v).join(', ')}}
+// 넘버스 고유 특성: 번호마다 발동 조건 × 효과 × 수치 × 설명이 정해짐
+const TRIG={atk:['공격할 때',s=>8+17*s],kill:['적을 처치하면',s=>20+50*s],hurt:['공격받으면',s=>10+25*s],low:['체력 35% 미만에서 공격하면',s=>15+35*s],turn:['일정 턴마다',s=>100],
+ crit:['치명타가 터지면',s=>25+50*s],dodge:['회피에 성공하면',s=>30+60*s],guard:['방어 태세를 취하면',s=>30+60*s],enter:['층에 들어서면',s=>100],full:['체력이 가득할 때 공격하면',s=>25+60*s]};
+const near1=()=>D.mon.filter(m=>dist(m)<=3).sort((a,b)=>dist(a)-dist(b))[0];
+function zap(m,mult,c){const v=Math.min(m.hp,Math.max(1,Math.round(me().a*mult)));m.hp-=v;add('ring',m.x,m.y,{c,r:18});add('num',m.x,m.y,{v,c},150);if(m.hp<=0)die(m)}
+const EFF={
+ bolt:['낙뢰',s=>.4+1.2*s,v=>`3칸 안의 가장 가까운 적에게 공격력의 ${Math.round(v*100)}% 번개`,v=>{const m=near1();if(m)zap(m,v,'#ffe45c');return!!m}],
+ heal:['생명의 샘',s=>2+8*s,v=>`체력 ${Math.round(v)}% 회복`,v=>{S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*v/100));return true}],
+ sta:['활력',s=>Math.round(1+3*s),v=>`기력 +${v}`,v=>{D.sta=Math.min(10,D.sta+v);return true}],
+ gold:['황금비',s=>Math.round(10+60*s),v=>`골드 (${v}×층) 획득`,v=>{S.gold+=v*D.f;return true}],
+ freeze:['서리 족쇄',s=>s>.7?2:1,v=>`가까운 적을 ${v}턴 빙결 (군주 제외)`,v=>{const m=near1();if(!m||m.lord)return false;m.stun=v;m.charge=0;m.cast=0;add('ring',m.x,m.y,{c:'#8fd8f0',r:20});return true}],
+ poison:['맹독',s=>.15+.35*s,v=>`가까운 적을 5턴 중독 (턴당 공격력의 ${Math.round(v*100)}%)`,v=>{const m=near1();if(!m)return false;m.poison=5;m.pdmg=Math.max(1,Math.round(me().a*v));return true}],
+ blast:['폭발',s=>.3+.8*s,v=>`주변 8칸의 적에게 공격력의 ${Math.round(v*100)}% 피해`,v=>{const t=adj();t.forEach(m=>zap(m,v,'#ff8a3d'));return t.length>0}],
+ xp:['깨달음',s=>Math.round(5+30*s),v=>`경험치 (${v}×층) 획득`,v=>{gain(v*D.f);return true}],
+ cool:['시간 가속',s=>1+Math.round(2*s),v=>`모든 재사용 대기 -${v}`,v=>{for(const k in D.cd)D.cd[k]=Math.max(0,D.cd[k]-v);return true}]};
+const PLACE='점액 늪,무너진 성채,얼음 동굴,붉은 사막,가라앉은 신전,검은 숲,용의 둥지,잊힌 도서관,수정 광산,망자의 평원,폭풍의 첨탑,심해 균열,황금 묘실,그림자 시장,별빛 호수,화산 심장부,안개 협곡,왕의 지하실,거인의 무덤,달의 제단,녹슨 대장간,마녀의 정원,천공의 섬,끝없는 계단,핏빛 투기장,고대 수로,침묵의 예배당,늑대 언덕,모래시계 탑,거울 미궁,뱀의 사원,해적의 암초,재의 마을,서리 왕좌,꿈의 회랑,번개 절벽,세계수 뿌리,봉인된 감옥,새벽의 성문,공허의 가장자리'.split(',');
+const DEED='처음 발견되었다,주인을 세 번 바꾸었다,피를 머금고 깨어났다,아무도 들지 못했다,왕이 숨겨 두었다,밤마다 노래한다,한 영웅과 함께 묻혔다,저주를 견디며 남았다,별이 떨어진 날 벼려졌다,도둑의 손을 태웠다,마지막 기도를 기억한다,용의 숨결로 식었다,거울 속에서 건져졌다,백 년 동안 잠들었다,전쟁을 끝냈다,예언서에 그려져 있었다,장인의 유작이 되었다,주인을 기다리고 있다,폭풍을 불러냈다,그림자를 잃었다,두 형제를 갈라놓았다,달빛에만 모습을 보였다,바다를 건너왔다,이름이 지워졌다,다시는 팔리지 않았다'.split(',');
+const tcache={};
+// 전설 장비(No.1~10)는 특성 대신 직접 쓰는 스킬 [이름, 설명, 사거리, 대기, 효과]
+const stun=(m,t)=>{if(D.mon.includes(m)&&!m.lord){m.stun=t;m.charge=0;m.cast=0}};
+const WS={
+ 1:['천지개벽','5칸 안의 모든 적에게 500% 피해',5,12,t=>t.forEach(m=>hit(m,5,true))],
+ 2:['신살 일격','3칸 안의 가장 가까운 적에게 900% 피해',3,10,t=>hit(t[0],9,true)],
+ 3:['삼연참','2칸 안의 가장 가까운 적을 220%로 3번 벰',2,7,t=>{for(let i=0;i<3;i++)hit(t[0],2.2,true)}],
+ 4:['종말의 종','4칸 안의 모든 적에게 200% 피해, 3턴 정지',4,10,t=>t.forEach(m=>{stun(m,3);hit(m,2,true)})],
+ 5:['피의 맹약','2칸 안의 가장 가까운 적에게 400% 피해, 체력 25% 회복',2,8,t=>{hit(t[0],4,true);S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*.25))}],
+ 6:['육각 봉인','4칸 안의 가장 가까운 적에게 300% 피해, 4턴 봉인',4,8,t=>{stun(t[0],4);hit(t[0],3,true)}],
+ 7:['칠성 사격','6칸 안의 적에게 100% 화살 7발',6,9,t=>{for(let i=0;i<7;i++){const a=t.filter(m=>D.mon.includes(m));if(a.length)hit(a[i%a.length],1,true)}}],
+ 8:['팔방 회전','주변 8칸의 모든 적에게 400% 피해',1,6,t=>t.forEach(m=>hit(m,4,true))],
+ 9:['구미 휩쓸기','3칸 안의 모든 적에게 250% 피해, 5턴 중독',3,8,t=>t.forEach(m=>{m.poison=5;m.pdmg=Math.max(1,Math.round(me().a*.5));hit(m,2.5,true)})],
+ 10:['서약의 대지','2칸 안의 모든 적에게 350% 피해, 2턴 정지, 적 공격 2번 무효',2,10,t=>{D.ward=Math.max(D.ward||0,2);t.forEach(m=>{stun(m,2);hit(m,3.5,true)})}]};
+// 나머지 전설 번호의 스킬: 번호|이름|효과(a광역 t단일 s정지 p중독 x처형 q체력비례 h회복 w보호 e기력 c대기감소 r광전사 y은신 b강화 v이동 z정화 g골드)|대기
+const OP={
+ a:{r:1,d:(R,m)=>`${R}칸 안의 모든 적에게 ${m}% 피해`,f:(t,m)=>t.forEach(q=>hit(q,m/100,true))},
+ t:{r:1,d:(R,m,n)=>`${R}칸 안의 가까운 적에게 ${m}% 피해${n>1?` ${n}회`:''}`,f:(t,m,n)=>{for(let i=0;i<n;i++){const q=t.find(q=>D&&D.mon.includes(q));if(q)hit(q,m/100,true)}}},
+ s:{r:1,d:(R,n)=>`${R}칸 안의 적 ${n}턴 정지`,f:(t,n)=>t.forEach(q=>stun(q,n))},
+ p:{r:1,d:(R,n,m)=>`${R}칸 안의 적 ${n}턴 중독(턴당 ${m}%)`,f:(t,n,m)=>t.forEach(q=>{q.poison=n;q.pdmg=Math.max(1,Math.round(me().a*m/100))})},
+ x:{r:1,d:(R,v)=>`${R}칸 안의 체력 ${v}% 미만인 적 즉사 (군주 제외)`,f:(t,v)=>t.forEach(q=>{if(D&&D.mon.includes(q)&&!q.lord&&q.hp<q.max*v/100){q.hp=0;die(q)}})},
+ q:{r:1,d:(R,v)=>`${R}칸 안의 적의 현재 체력 ${v}% 깎기 (군주는 1/4)`,f:(t,v)=>t.forEach(q=>{if(D&&D.mon.includes(q)){const n=Math.floor(q.hp*v/100/(q.lord?4:1));q.hp-=n;add('num',q.x,q.y,{v:n,c:'#d89bff'},120)}})},
+ h:{d:v=>`체력 ${v}% 회복`,f:(t,v)=>{S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*v/100))}},
+ w:{d:n=>`적의 공격 ${n}번 무효`,f:(t,n)=>{D.ward=Math.max(D.ward||0,n)}},
+ e:{d:n=>`기력 +${n}`,f:(t,n)=>{D.sta=Math.min(10,D.sta+n)}},
+ c:{d:n=>`다른 재사용 대기 -${n}`,f:(t,n)=>{for(const k in D.cd)D.cd[k]=Math.max(0,D.cd[k]-n)}},
+ r:{d:n=>`${n}턴 동안 공격 +50%`,f:(t,n)=>{D.rageT=Math.max(D.rageT||0,n+1)}},
+ y:{d:n=>`${n}턴 은신`,f:(t,n)=>{D.hide=n+1}},
+ b:{d:()=>'다음 공격 +50%',f:()=>{D.boost=true}},
+ v:{d:()=>'먼 곳으로 이동',f:()=>{const p=spot();if(p){D.x=p[0];D.y=p[1];D.vx=undefined}}},
+ z:{d:()=>'출혈·화상 제거',f:()=>{D.dot=null}},
+ g:{d:n=>`골드 (${n}×층) 획득`,f:(t,n)=>{S.gold+=n*D.f}}};
+
+for(const line of `11|쌍월참|t 3 380 2;y 2|8
+12|성좌 낙하|a 4 320;e 4|10
+13|열세 번째 심판|x 4 40;t 4 500 1|11
+14|반달 약속|t 2 420 1;w 2|8
+17|새벽 열일곱|a 3 260;h 17|9
+19|황혼의 빗장|s 4 3;w 1|9
+21|올인|t 3 777 1;g 21|11
+22|백조의 날개|v;h 22;w 1|10
+23|비밀의 장막|y 5;b|8
+24|자정의 종|s 6 2;c 3|12
+25|은빛 파동|a 3 300;e 3|9
+27|요절의 선율|p 5 5 70;s 5 1|10
+30|서른 닢 투척|t 5 300 1;g 30|8
+31|폭풍 전야|r 8;e 10|14
+33|현자의 마지막 장|c 6;h 20|13
+36|삼십육계 줄행랑|v;y 4;z|7
+40|사막의 모래폭풍|a 4 180;p 4 4 40|9
+42|해답|q 5 42|14
+44|겹친 죽음|x 2 44|10
+49|사십구재의 등불|h 49;z|13
+50|반쪽 태양|a 5 290;b|11
+52|운명의 패 뒤집기|q 3 30;e 5|9
+55|쌍방패 전개|w 5;a 1 150|12
+60|시간 되감기|h 30;c 5;e 5|15
+64|전장의 포진|a 2 340;w 2|10
+66|타락의 낙인|t 4 660 1;p 4 6 60|11
+69|태극 반전|q 2 35;h 25|11
+70|일흔 번의 용서|w 7;h 7|15
+72|마신 소환진|a 5 270;p 5 3 50|11
+77|칠성 성배|h 77|16
+80|대항해 작살|t 6 470 1;s 6 1|8
+88|무한 연격|t 2 110 8|9
+90|직각 베기|t 1 450 2|7
+99|백 번째 문턱|x 3 33;e 9|10
+100|백인대 돌격|t 3 100 6;w 1|9
+101|첫걸음 너머|v;b;e 4|6
+108|백팔 번뇌|p 4 8 45;z|10
+110|수호자의 호출|w 4;r 5|13
+111|삼지창 파편비|t 4 111 5|8
+119|진화의 물벼락|z;a 3 190;s 3 1|8
+121|대칭의 탑|t 3 340 2|9
+123|하나 둘 셋|t 2 123 3;e 3|7
+144|열두 겹 성벽|w 6|12
+200|잠재우기|s 5 4|12
+202|쌍문 개방|v;a 2 250|9
+222|거울 분신|y 3;t 5 222 2|9
+256|연산 폭주|c 4;e 8|12
+300|삼백 창진|a 2 300;s 2 1|10
+314|원주율 회전|a 1 314;h 10|8
+333|세 번의 기적|h 33;w 3;e 3|16
+365|사계의 순환|h 15;e 6;c 2|11
+369|세 배 박자|t 3 123 3;b|8
+400|사백 개의 눈|s 7 1;b;e 4|9
+404|존재하지 않음|y 6;z|11
+420|안개 향로|y 4;h 18|10
+444|삼중 흉조|p 3 4 44;x 3 20|10
+451|타오르는 서고|p 4 6 51;a 4 120|10
+500|오백 년의 맹세|r 6;w 2|14
+512|수정 증식|a 2 256;w 1|9
+555|오월 폭풍|a 3 155;s 3 2|10
+600|육백 리 질주|v;e 10|8
+606|되돌아온 편지|c 3;t 4 260 1|7
+666|마왕의 고동|a 4 333;q 4 16|13
+700|은화 뿌리기|a 2 140;g 15|9
+707|쌍칠의 문|v;w 2;h 7|10
+729|세제곱 폭발|a 1 429|9
+800|팔백 번째 파도|a 3 180;s 3 1|9
+808|부활의 북|h 40;z|15
+888|황금 두꺼비|g 60;t 2 188 1|12
+900|구백의 장막|w 3;y 2|11
+911|긴급 소집|e 10;c 2|10
+987|황금 나선|t 3 210 3|11
+999|끝의 직전|x 2 25;b|9`.split('\n')){
+ const[n,name,spec,cd]=line.split('|');WS[n]=mkSkill(name,spec,cd)}
+function mkSkill(name,spec,cd){const ops=spec.split(';').map(x=>{const[k,...v]=x.split(' ');return[k,v.map(Number)]});
+ const range=Math.max(0,...ops.map(([k,v])=>OP[k].r?v[0]:0));
+ // 이동은 공격 전에 먼저 실행
+ return[name,ops.map(([k,v])=>OP[k].d(...v)).join(', '),range,+cd,()=>{for(const[k,v]of ops){if(!D)return;const o=OP[k];if(o.r){const t=D.mon.filter(m=>reach(m)<=v[0]).sort((a,b)=>reach(a)-reach(b));o.f(t,...v.slice(1))}else o.f([],...v)}},ops.some(o=>o[0]=='v')]}
+const reach=m=>Math.max(Math.abs(m.x-D.x),Math.abs(m.y-D.y));
+const skillNums=()=>[...new Set(worn())].filter(n=>WS[n]);
+function weaponSkill(n){
+ const q=WS[n],key='n'+n;if(!D||!q||!skillNums().includes(n)||D.cd[key]>0)return;
+ const t=D.mon.filter(m=>reach(m)<=q[2]).sort((a,b)=>reach(a)-reach(b)||dist(a)-dist(b));
+ if(q[2]&&!t.length&&!q[5]){say('사거리 안에 적이 없습니다.');return render()}
+ const d=D;say(`✦ ${q[0]}!`);t.forEach(m=>add('ring',m.x,m.y,{c:'#ffd34d',r:22}));q[4](t);if(D!==d)return render();
+ D.cd[key]=q[3]+1;endTurn()
+}
+const EKEY=['bolt','heal','sta','gold','freeze','poison','blast',null,'xp','cool'];
+function trait(n){if(tcache[n])return tcache[n];
+ if(WS[n]){const l=n*7%1000;return tcache[n]={t:null,name:WS[n][0],text:`${WS[n][1]} (대기 ${WS[n][3]}턴, 던전에서 버튼으로 사용)`,lore:`No.${n}. ${PLACE[l%40]}에서 ${DEED[l/40|0]}.`}}const i=n*37%100,t=Object.keys(TRIG)[i/10|0],e=EKEY[i%10]||Object.keys(EFF)[n%9],p=(.15+.85*(1-n/1000)**2)*(LEG[n]?1.3:1);
+ const ch=Math.min(100,Math.round(TRIG[t][1](p))),v=EFF[e][1](p),period=Math.max(4,Math.round(14-8*p)),l=n*7%1000;
+ const when=t=='turn'?`${period}턴마다`:TRIG[t][0];
+ return tcache[n]={t,e,v,ch,period,name:EFF[e][0],text:`${when}${ch<100?` ${ch}% 확률로`:''} ${EFF[e][2](v)}`,lore:`No.${n}. ${PLACE[l%40]}에서 ${DEED[l/40|0]}.`}}
+// 발동 중에는 다른 특성이 연쇄 발동하지 않음
+function fire(t){if(!D||D.proc)return;const d=D;d.proc=true;for(const n of worn()){const q=trait(n);if(q.t!=t||(t=='turn'&&D.turn%q.period)||Math.random()*100>=q.ch)continue;if(EFF[q.e][3](q.v))say(`✧ No.${n} 【${q.name}】 발동`)}d.proc=false}
+function giveNum(){// 높은 층의 균열일수록 낮은(강한) 번호가 조금 더 잘 나옴
+ const e=D&&D.rift?.5+(D.f-3)*.05:.5;const roll=()=>Math.ceil(999*Math.random()**e)||1;let n=roll();while(once(n)&&Math.random()<.75)n=roll();if(S.num.includes(n)){S.gold+=500;say(`No.${n} 중복, 500골드로 바꿨습니다.`)}else{S.num.push(n);if(S.neq.length<2&&!once(n)&&!item(n).slot&&n!=777){const o=me().hp;S.neq.push(n);S.hp+=me().hp-o}say(`★ 넘버스 No.${n} ${item(n).name} 획득!`)}}
+const ALTAR=170000;
+const altarLeft=()=>Array.from({length:38},(_,i)=>i+1).filter(n=>!S.num.includes(n));
+let neckOpen=false;
+// 777번에 아이템을 넣으면 가치가 쌓이고, 17만이 차면 No.1~38 중 하나가 나옴
+function feed(v,label){
+ S.neck=(S.neck||0)+v;say(`${label}을(를) 목걸이에 넣었습니다. (+${v})`);
+ if(S.neck>=ALTAR&&altarLeft().length){const l=altarLeft(),n=l[R(l.length)],over=S.neck-ALTAR;S.num=S.num.filter(x=>x!=777);S.num.push(n);S.neck=0;S.gold+=over;neckOpen=false;say(`✦ 목걸이가 빛나며 부서집니다! No.${n} ${item(n).name} 획득!${over?` (남는 가치 ${over}골드 환급)`:''}`)}
+ done()
+}
+function neckPanel(e){
+ const left=altarLeft().length;
+ el(e,`No.777 <small>[일회용]</small> <b>${item(777).name}</b><br><small>${item(777).text}<br>채운 가치 <b>${S.neck||0} / ${ALTAR}</b> · 남은 번호 ${left}개${D?' · 마을에서만 넣을 수 있습니다':''}</small>`,left?(neckOpen?'닫기':'아이템 넣기'):'모두 획득',()=>{neckOpen=!neckOpen;ask=null;render()},!!D||!left);
+ if(!neckOpen||D||!left)return;
+ // 두 번 눌러 확정
+ const put=(key,text,v,take)=>el(e,`↳ ${text} <small class="g">가치 ${v}</small>`,ask==key?'확인':'넣기',()=>{if(ask!=key){ask=key;return render()}ask=null;take();feed(v,text)});
+ let any=false;
+ for(const g of Object.keys(S.corpse).sort((a,b)=>b-a)){const c=S.corpse[g];if(!c)continue;any=true;const k=Math.min(c,Math.ceil((ALTAR-(S.neck||0))/M[g].gold));put('ns'+g,`${g}등급 마석 × ${k}`,k*M[g].gold,()=>{S.corpse[g]-=k;if(!S.corpse[g])delete S.corpse[g]})}
+ for(const g of S.own){if(has(+g)&&!S.dup[g])continue;any=true;put('ne'+g,`${M[g].n} 정수 × 1`,price(g),()=>{if(S.dup[g])S.dup[g]--;else S.own=S.own.filter(x=>x!=g)})}
+ if(S.mimic){any=true;put('nm','미믹 정수 × 1',price(35),()=>S.mimic--)}
+ for(const g of GEAR)for(const t of S.gear[gid(g)]||[]){if(wearing(g,t))continue;any=true;put('ng'+gid(g)+t,`${t}티어 ${MAT[t-1]} ${g.name}`,Math.round(PRICE[t-1]*g.mul),()=>{S.gear[gid(g)]=S.gear[gid(g)].filter(x=>x!=t)})}
+ if(!any)el(e,'<small>넣을 수 있는 아이템이 없습니다. (장착 중인 것은 제외)</small>');
+}
+function useMimic(){if(!S.mimic)return;S.mimic--;const v=1000+R(2001);S.gold+=v;giveNum();say(`미믹 정수를 사용해 ${v}골드를 얻었습니다.`);save();render()}
+// 계층보구: 층 군주를 토벌하면 획득 (토벌 기록 S.lords 가 곧 보유 목록), 2개까지 장착
+const RELIC={1:['점액왕의 심장',{hp:120,regen:6}],2:['고블린 군주의 지팡이',{a:25,crit:8}],3:['해골 대제의 방패',{d:20,thorn:20}],4:['늑대왕의 대검',{a:35,vamp:5}],5:['패왕의 갑옷',{d:35,hp:200,thorn:15}],
+ 6:['저주룡의 눈',{a:55,crit:15}],7:['심연의 망토',{hp:250,dodge:15}],8:['망령 황제의 홀',{a:70,vamp:8}],9:['해왕의 삼지창',{a:100,hp:300,regen:20}],10:['태초의 핵',{a:150,d:80,hp:800,crit:15}]};
+const RN={hp:['최대 체력',''],a:['공격',''],d:['방어',''],regen:['3턴마다 회복',''],crit:['치명타','%'],vamp:['흡혈','%'],thorn:['피해 반사','%'],dodge:['회피','%']};
+const rtext=f=>(f==2?'[마법사 전용] 최대 마나 +30, ':'')+Object.entries(RELIC[f][1]).map(([k,v])=>`${RN[k][0]} +${v}${RN[k][1]}`).join(', ');
+const rv=k=>S.req.reduce((s,f)=>s+(RELIC[f][1][k]||0),0);
+// 추가 장비
+const SH=[3,5,9,14,32,50],SHR=[2,3,4,6,10,13],HE=[10,22,45,80,185,330],BO=[2,3,4,5,10,13];
+const GEAR=[
+ {key:'w',kind:'sword',name:'검',mul:1,text:i=>`공격 +${WA[i]}, 치명타 +${(i+1)*2}%`},
+ {key:'w',kind:'hammer',name:'지팡이',mul:1.1,mage:true,text:i=>`[마법사 전용] 공격 +${Math.round(WA[i]*1.2)}, 강적 피해 +${(i+1)*4}%, 최대 마나 +${(i+1)*12}`},
+ {key:'w',kind:'shield',name:'방패',mul:.9,text:i=>`공격 +${Math.round(WA[i]*.6)}, 방어 +${SH[i]}, 받는 피해 -${SHR[i]}%`},
+ {key:'a',name:'갑옷',mul:1,text:i=>`방어 +${AD[i]}, 체력 +${AH[i]}`},
+ {key:'he',name:'투구',mul:.6,text:i=>`체력 +${HE[i]}`},
+ {key:'bo',name:'장화',mul:.6,text:i=>`회피 +${BO[i]}%`}];
+const gid=g=>g.kind||g.key;
+const owns=(g,t)=>(S.gear[gid(g)]||[]).includes(t);
+const wearing=(g,t)=>S[g.key]==t&&(!g.kind||S.wk==g.kind);
+function equip(g,t){if(g.mage&&S.cls!='mag'){say('마법사 전용 장비입니다.');return render()}const o=me().hp,off_=wearing(g,t);S[g.key]=off_?0:t;if(!off_)delete S.ng[g.key];if(g.kind&&!off_)S.wk=g.kind;S.hp=Math.max(1,S.hp+me().hp-o);say(`${MAT[t-1]} ${g.name} ${off_?'해제':'장착'}`);done()}
+const watk=()=>S.w?Math.round(WA[S.w-1]*({hammer:1.2,shield:.6}[S.wk]||1)):0;
+const gv=k=>(k=='crit'&&S.w&&S.wk=='sword'?S.w*2:0)+(k=='boss'&&S.w&&S.wk=='hammer'?S.w*4:0)+(k=='dr'&&S.w&&S.wk=='shield'?SHR[S.w-1]:0)+(k=='dodge'&&S.bo?BO[S.bo-1]:0);
+// 소모품: [이름, 설명, 가격계수, 사용]  가격 = 계수 × 도달한 최고 층
+const ITEMS={
+ sta:['기력 물약','기력 10 회복 (마법사는 마나도 전부 회복)',30,()=>{D.sta=10;D.mp=maxMp()}],
+ cure:['해독제','출혈·화상 제거, 체력 20% 회복',25,()=>{D.dot=null;S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*.2))}],
+ tele:['순간이동 두루마리','먼 곳으로 이동',40,()=>{const p=spot();if(p){D.x=p[0];D.y=p[1];D.vx=undefined}}],
+ rift:['균열석','균열을 연다',1500,()=>openRift()]};
+function useItem(id){
+ if(!D||!S.items[id])return;if(id=='rift'&&(D.rift||D.rp)){say('지금은 균열석을 쓸 수 없습니다.');return render()}
+ S.items[id]--;say(`${ITEMS[id][0]} 사용`);
+ ITEMS[id][3]();endTurn()
+}
+const nv=k=>gv(k)+rv(k)+S.eq.reduce((s,i)=>s+(M[i].bonus?.[0]==k?M[i].bonus[1]:0),0)+worn().reduce((s,n)=>s+item(n).t.reduce((q,x)=>q+(x[0]==k?x[1]:0),0),0);
+const RIFT=[{n:'핏빛 동굴',d:'적의 공격력 1.3배',atk:1.3,c:'#5a2a30'},{n:'수정 미궁',d:'좁은 미로, 마석 2배',maze:1,stone:2,c:'#2f4f66'},{n:'망자의 묘지',d:'넓은 공터에 몰려드는 적',open:1,count:16,c:'#3f4a36'},{n:'서리 호수',d:'자연 회복 불가, 적의 체력 1.3배',open:1,noheal:1,hp:1.3,c:'#4b6a78'}];
+const total=g=>g?S.corpse[g]||0:Object.values(S.corpse).reduce((a,b)=>a+b,0);
+function offer(cost,only,g){if(total(only)<cost)return;let left=cost;for(const k of only?[only]:[9,8,7,6,5,4,3,2,1]){const u=Math.min(left,S.corpse[k]||0);if(u){S.corpse[k]-=u;left-=u;if(!S.corpse[k])delete S.corpse[k]}}spawn(g,true);say(`마석을 바치자 ${g}등급 ${M[D.mon.at(-1).id].n}이(가) 나타났습니다!`);save();render()}
+function pick(f){const w=D?.rift&&f==4?{6:55,5:30,4:15}:D?.rift&&f==6?{3:15,4:25,5:30,6:30}:SPAWN[f];let t=Object.values(w).reduce((a,b)=>a+b),r=Math.random()*t;for(const k in w)if((r-=w[k])<0)return+k}
+const free=(x,y)=>D.map[y]&&D.map[y][x]&&!D.mon.some(m=>m.x==x&&m.y==y)&&!(D.x==x&&D.y==y);
+function spot(){for(let i=0;i<3000;i++){const x=R(N),y=R(N);if(free(x,y)&&Math.abs(x-D.x)+Math.abs(y-D.y)>7&&!(D.st&&D.st[0]==x&&D.st[1]==y))return[x,y]}return null}
+// 4~6층 균열은 완화
+const easy=()=>!!D.rift&&D.f>=4&&D.f<=6;
+// 층의 기준 등급보다 낮은 등급(숫자가 큰)의 몬스터는 한 등급 차이마다 체력 +20%, 공격 +12% (균열 제외)
+const FBASE=[0,9,8,7,6,5,5,4,3,3,2];
+const lowGap=g=>typeof D!='undefined'&&D&&!D.rift?Math.max(0,g-FBASE[D.f]):0;
+const atkOf=m=>M[m.id].a*(m.am||1);
+function spawn(g,close,boss){let p=spot();if(close)for(const[a,b]of[[2,0],[-2,0],[0,2],[0,-2],[1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]])if(free(D.x+a,D.y+b)){p=[D.x+a,D.y+b];break}
+ if(p){const v=D.f==2&&!D.rift&&GOB[g]?GOB[g]:[0,10,20,30,40,50].map(t=>t+g).filter(i=>M[i]&&i!=35);const id=g==5&&Math.random()<.01?35:v[R(v.length)];const hp=Math.round(M[id].hp*(boss?2.5:easy()?.8:(D.rift?.hp||1))*(1+.2*lowGap(g)));D.mon.push({g,id,am:1+.12*lowGap(g),x:p[0],y:p[1],hp,max:hp,boss});if(D.dread&&D.f==1&&!D.rift)awaken(D.mon.at(-1))}}
+function enter(f,rift,back){
+ fx=[];
+ const sea=f==6&&!rift;N=sea?41:29;
+ const map=[...Array(N)].map(()=>Array(N).fill(0)),rooms=[];
+ for(let i=0;i<(rift?.maze?22:sea?28:14);i++){const w=rift?.maze?1+R(2):rift?.open?6+R(4):3+R(4),h=rift?.maze?1+R(2):rift?.open?6+R(4):3+R(4),x=1+R(N-w-2),y=1+R(N-h-2);for(let j=y;j<y+h;j++)for(let k=x;k<x+w;k++)map[j][k]=1;
+  const c=[x+(w>>1),y+(h>>1)];if(i){let[a,b]=rooms[i-1];const wide=!rift?.maze,dig=(X,Y)=>{map[b][a]=1;if(wide)map[Math.min(N-2,b+Y)][Math.min(N-2,a+X)]=1};while(a!=c[0]){dig(0,1);a+=Math.sign(c[0]-a)}while(b!=c[1]){dig(1,0);b+=Math.sign(c[1]-b)}dig(1,1)}rooms.push(c)}
+ D={f,map,mon:[],x:rooms[0][0],y:rooms[0][1],turn:0,cd:{},seen:new Set,sta:10,st:null,rp:null,rift,back};D.mp=back&&back.mp!=null?Math.min(maxMp(),back.mp):maxMp();
+ if(f<10&&!rift){let best=rooms[1],bd=-1;for(const r of rooms){const d=Math.abs(r[0]-D.x)+Math.abs(r[1]-D.y);if(d>bd){bd=d;best=r}}D.st=best}
+ for(let i=0;i<(rift?(rift.count?(f<=6?6:9):(f<=6?4:6)):sea?11:7);i++)spawn(pick(f));
+ if(rift){spawn(f==1?7:f==2?6:f==3?5:f==4?4:f==5?3+R(2):f>=6&&f<=8?3:f==9?2:f==10?1:Math.min(...Object.keys(SPAWN[f]).map(Number)),false,true);say(`균열 「${rift.n}」: ${rift.d}. 수호자(금색 테두리)를 쓰러뜨리세요.`)}
+ else{if(f==10){spawn(1);D.mon.at(-1).final=true}if(Math.random()<(f<4?.2:.15))openRift();S.max=Math.max(S.max,f);say((f==2?'고블린의 숲, ':f==6&&!rift?'드넓은 바다, ':'')+f+'층에 들어왔습니다.'+(f==10?' 1등급 고룡의 기척이 느껴집니다.':''))}
+ fire('enter');
+ render()
+}
+function openRift(){const p=spot();if(p){D.rp=p;say('어딘가에 보랏빛 균열이 열렸습니다!')}}
+function hit(m,mult,again){
+ if(!D.mon.includes(m))return;
+ if(m.boss||m.lord||m.g==1)mult*=1+nv('boss')/100;
+ let crit=false;
+ if(D.hide){mult*=2.5;D.hide=0;say('기습!')}
+ if(Math.random()*100<nv('crit')+(S.cls=='rog'?20:0)){mult*=2;crit=true;say('치명타!')}
+ const s=me();let dmg=Math.max(1,Math.round(s.a*mult*(.85+Math.random()*.3)-M[m.id].a*.2));
+ dmg=Math.min(dmg,m.hp);m.hp-=dmg;if(m.lord==10&&m.hp>0&&m.hp<m.max/2&&!m.rage){m.rage=1;M[110].a=1600;say('♛ 태초의 어둠이 격노합니다!')}lunge(D,m);m.flash=performance.now()+60;add('slash',m.x,m.y);add('num',m.x,m.y,{v:dmg,c:mult>=2?'#ffd34d':'#fff',big:mult>=2},60);const v=(has(1)?10:0)+nv('vamp');if(v)S.hp=Math.min(s.hp,S.hp+Math.ceil(dmg*v/100));
+ say(`${M[m.id].n}에게 ${dmg} 피해`);if(m.hp<=0)die(m);
+ if(!again&&!D.proc){fire('atk');if(S.hp<s.hp*.35)fire('low');if(S.hp>=s.hp)fire('full');if(crit)fire('crit')}
+ if(!again&&D.mon.includes(m)&&Math.random()*100<nv('double'))hit(m,.6,true)
+}
+function die(m){
+ if(!D.mon.includes(m))return;
+ D.mon.splice(D.mon.indexOf(m),1);
+ if(m.id==111){D.dread=false;S.gold+=20000;say('☠ 드레드피어를 쓰러뜨렸습니다! 추가 보상 20000골드와 넘버스 2개');giveNum();giveNum()}
+ if(m.lord)lordEss(m.id);
+ if(m.lord){const f=m.lord,v=2000*f*f;S.lords[f]=true;if(!S.req.includes(f)&&S.req.length<1&&(f!=2||S.cls=='mag')){const o=me().hp;S.req.push(f);S.hp+=me().hp-o}say(`🏺 계층보구 「${RELIC[f][0]}」 ${S.req.includes(f)?'획득·장착':'보유 중'}`);S.gold+=v;add('poof',m.x,m.y,{c:M[m.id].c},80);say(`♛ 계층군주 「${M[m.id].n}」 토벌! ${v}골드`);giveNum();giveNum();gain(m.id==111?600:200*f);if(f==10)say('태초의 어둠을 쓰러뜨렸습니다. 당신은 전설입니다!');fire('kill');return}const k=M[m.id];add('poof',m.x,m.y,{c:k.c},80);gain(Math.round(XP[m.g]*(m.boss?3:1)*(1+nv('xp')/100)));if(nv('kheal'))S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp*nv('kheal')/100));
+ if(Math.random()*100<k.drop){
+  if(m.id==35){S.mimic++;say('✦ 미믹 정수 획득! (마석 없음)')}else
+  if(S.own.includes(m.id)){S.dup[m.id]=(S.dup[m.id]||0)+1;say(`✦ ${k.n} 정수를 하나 더 얻었습니다. 인벤토리에 보관합니다.`)}
+  else{S.own.push(m.id);if(S.eq.length<slots()){const o=me().hp;S.eq.push(m.id);S.hp+=me().hp-o}say(`✦ ${m.id%10}등급 ${k.n} 정수 획득! (마석 없음)`)}
+ }else{const q=(D.rift?.stone||1)+(Math.random()*100<nv('stone')?1:0);S.corpse[m.g]=(S.corpse[m.g]||0)+q;say(`${m.g}등급 마석 ${q}개를 챙겼습니다.`)}
+ if(m.boss){giveNum();D.st=[m.x,m.y];say('출구가 열렸습니다.')}
+ fire('kill');
+ if(m.final){S.win=true;say('고룡을 쓰러뜨렸습니다! 던전 정복!')}
+}
+function paths(){const d=D.map.map(r=>r.map(()=>Infinity)),q=[[D.x,D.y]];d[D.y][D.x]=0;
+ for(let i=0;i<q.length;i++){const[x,y]=q[i];for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b;if(D.map[Y]?.[X]&&d[Y][X]==Infinity){d[Y][X]=d[y][x]+1;q.push([X,Y])}}}return d}
+// 1~3등급 몬스터 스킬: 한 턴 예고 후 발동. r=사거리, m=피해 배율
+const MSK={
+ 3:{n:'대지 강타',r:2,m:1.5,d:'강한 충격'},
+ 13:{n:'가시 폭발',r:2,m:1,d:'3턴 출혈',dot:.2},
+ 23:{n:'혹한의 숨',r:4,m:.8,d:'기력 -4',drain:4},
+ 2:{n:'화염 숨결',r:3,m:1.2,d:'3턴 화상',dot:.25},
+ 12:{n:'영혼 베기',r:1,m:.5,d:'현재 체력의 25% 추가 피해',cut:.25},
+ 22:{n:'머리 재생',r:6,m:0,d:'체력 20% 회복',heal:.2},
+ 1:{n:'파멸의 브레스',r:4,m:1.8,d:'초강력 피해'},
+ 11:{n:'영혼 흡수',r:1,m:1.2,d:'준 피해의 3배 회복',leech:3},
+ 21:{n:'망자 소환',r:6,m:.7,d:'6등급 부하 소환',summon:1},
+ 31:{n:'대해일',r:5,m:1.4,d:'기력 -3',drain:3}};
+Object.assign(MSK,{
+ 43:{n:'용암 분출',r:3,m:1.1,d:'3턴 화상',dot:.3},
+ 53:{n:'석화의 시선',r:4,m:.7,d:'기력 -5',drain:5},
+ 42:{n:'부활의 불꽃',r:6,m:0,d:'체력 25% 회복',heal:.25},
+ 52:{n:'촉수 조르기',r:3,m:1.1,d:'피해와 기력 -3',drain:3},
+ 41:{n:'타락한 빛',r:5,m:1.3,d:'현재 체력의 15% 추가 피해',cut:.15},
+ 51:{n:'지각 붕괴',r:2,m:2,d:'초강력 충격'}});
+function cast(m){
+ const k=m.msk||MSK[m.id];m.cast=0;m.scd=m.lord?(m.lord==10?2:4):5;if(m.lord==10)MSK[110]=MSK[[1,12,31,2][R(4)]];
+ if(Math.abs(m.x-D.x)+Math.abs(m.y-D.y)>k.r){say(`${M[m.id].n}의 ${k.n}이(가) 빗나갔습니다.`);return}
+ say(`✸ ${M[m.id].n}의 ${k.n}!`);
+ if(k.heal){m.hp=Math.min(m.max,m.hp+Math.round(m.max*k.heal));add('ring',m.x,m.y,{c:'#9be65a',r:24},180);return}
+ const s=me(),a=atkOf(m),g=(D.guard?.25:1)*(has(3)?.9:1)*(1-Math.min(30,nv('dr'))/100);
+ let d=Math.max(1,Math.round(a*k.m*(easy()?.8:D.rift?.atk||1)*(1-block(s.d,a))*g));if(k.cut)d+=Math.round(S.hp*k.cut*g);
+ if(D.ward){D.ward--;d=0;say('보호 부적이 스킬을 막았습니다!')}S.hp-=d;add('bolt',m.x,m.y,{tx:D.x,ty:D.y},120);add('ring',D.x,D.y,{c:M[m.id].c,r:30},300);add('num',D.x,D.y,{v:'-'+d,c:'#ff6a5a',big:true},320);add('shake',0,0,{},320);say(`${d} 피해`);
+ if(k.dot&&d&&!D.guard)D.dot={t:3,v:Math.max(1,Math.round(d*k.dot))};
+ if(k.drain)D.sta=Math.max(0,D.sta-k.drain);
+ if(k.leech)m.hp=Math.min(m.max,m.hp+d*k.leech);
+ if(k.summon&&D.mon.length<15)spawn(6,true);
+}
+// 다른 몬스터가 서 있는 칸은 비싸게 계산해, 옆길로 돌아 에워싸게 함
+function flank(self){const d=D.map.map(r=>r.map(()=>Infinity)),busy=new Set(D.mon.filter(m=>m!==self).map(m=>m.x+','+m.y)),q=[[0,D.x,D.y]];d[D.y][D.x]=0;
+ while(q.length){let k=0;for(let i=1;i<q.length;i++)if(q[i][0]<q[k][0])k=i;const[v,x,y]=q.splice(k,1)[0];if(v>d[y][x])continue;
+  for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const X=x+a,Y=y+b,w=v+(busy.has(X+','+Y)?7:1);if(D.map[Y]?.[X]&&w<d[Y][X]){d[Y][X]=w;q.push([w,X,Y])}}}return d}
+function endTurn(){
+ const path=paths();
+ D.turn++;for(const k in D.cd)if(D.cd[k]>0)D.cd[k]--;
+ fire('turn');
+ for(const m of [...D.mon]){
+  if(!D.mon.includes(m))continue;
+  if(m.poison){m.poison--;const v=Math.min(m.hp,m.pdmg);m.hp-=v;add('num',m.x,m.y,{v,c:'#9be65a'},300);if(m.hp<=0){die(m);continue}}
+  const dx=D.x-m.x,dy=D.y-m.y,dist=Math.abs(dx)+Math.abs(dy);
+  const k=m.msk||MSK[m.id];
+  if(k){if(m.cast){cast(m);if(S.hp<=0)return dead();continue}
+   if(m.scd>0)m.scd--;else if(!m.charge&&dist<=k.r&&(!k.heal||m.hp<m.max*.7)&&Math.random()<.5){m.cast=1;say(`⚠ ${M[m.id].n}이(가) 【${k.n}】 준비! (${k.d})`);continue}}
+  if(m.stun){m.stun--;continue}
+  if(D.hide){m.charge=0;m.cast=0;const[a,b]=[[1,0],[-1,0],[0,1],[0,-1]][R(4)];if(Math.random()<.4&&free(m.x+a,m.y+b)){m.x+=a;m.y+=b}continue}
+  if(dist==1&&!m.charge&&Math.random()<(m.boss||m.g==1?.3:.18)){m.charge=1;say(`⚠ ${M[m.id].n}이(가) 힘을 모읍니다! 막거나 밀치세요.`);continue}
+  const big=m.charge?2.5:1;if(m.charge){m.charge=0;if(dist!=1){say('적의 큰 공격이 허공을 갈랐습니다.');continue}}
+  if(dist==1){if(Math.random()*100<Math.min(60,(has(8)?5:0)+nv('dodge')+(S.cls=='rog'?10:0))){lunge(m,D,180);add('num',D.x,D.y,{v:'회피',c:'#8ff0ff'},260);say('공격을 피했습니다.');fire('dodge');continue}
+   const s=me();let d=Math.max(1,Math.round(big*(D.guard?.25:1)*atkOf(m)*(easy()?.8:(D.rift?.atk||1)*(m.boss?1.2:1))*(.85+Math.random()*.3)*(1-block(s.d,atkOf(m)))));if(has(3))d=Math.ceil(d*.9);d=Math.max(1,Math.round(d*(1-Math.min(30,nv('dr'))/100)));if(D.ward){D.ward--;d=0;say('보호 부적이 공격을 막았습니다!')}S.hp-=d;lunge(m,D,180);add('num',D.x,D.y,{v:'-'+d,c:'#ff6a5a',big:big>1},260);add('shake',0,0,{},260);say(`${M[m.id].n}의 공격, ${d} 피해`);const th=Math.round(d*nv('thorn')/100);if(th)m.hp=Math.max(1,m.hp-th);
+   if(S.hp<=0)return dead();fire('hurt')}
+  else if(m.g!=1||dist<6){
+   // 플레이어까지의 실제 길을 따라 추격 (벽을 돌아감)
+   const here=m.lord?Math.min(path[m.y][m.x],6):path[m.y][m.x],dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+   let o=[dirs[R(4)]];if(here<=6){const fl=flank(m),v=([a,b])=>fl[m.y+b]?.[m.x+a]??Infinity;o=dirs.filter(q=>v(q)<fl[m.y][m.x]).map(q=>[v(q)+Math.random()*.5,q]).sort((p,q)=>p[0]-q[0]).map(p=>p[1])}
+   if(Math.random()<(here<=6?.9:.25))for(const[a,b]of o)if(free(m.x+a,m.y+b)){m.x+=a;m.y+=b;break}}
+ }
+ if(D.dot?.t){D.dot.t--;S.hp-=D.dot.v;add('num',D.x,D.y,{v:'-'+D.dot.v,c:'#ff9a3d'},400);if(S.hp<=0)return dead()}
+ if(Math.random()*100<nv('sta'))D.sta=Math.min(10,D.sta+1);
+ D.guard=false;if(D.rageT)D.rageT--;if(D.hide)D.hide--;if(D.turn%2==0)D.sta=Math.min(10,D.sta+1);if(S.cls=='mag')D.mp=Math.min(maxMp(),D.mp+1+(D.turn%4==0?1:0));
+ if(!D.rift&&!D.rp&&Math.random()<(D.f<4?.004:.003))openRift();
+ if(D.rift?.noheal){}else{if(D.turn%3==0&&nv('regen'))S.hp=Math.min(me().hp,S.hp+nv('regen'));
+ if(has(9)&&D.turn%3==0)S.hp=Math.min(me().hp,S.hp+1);
+ else if(D.turn%8==0)S.hp=Math.min(me().hp,S.hp+1)}
+ if(D.turn%15==0&&D.mon.length<(D.f==6&&!D.rift?18:13))spawn(pick(D.f));
+
+ save();render()
+}
+function dead(){const lost=S.gold>>1;S.gold-=lost;S.corpse={};D=null;S.hp=me().hp;say(`쓰러졌습니다. 마석 전부와 ${lost}골드를 잃고 마을에서 깨어났습니다.`);save();render()}
+function step(a,b){
+ if(!D)return;if(!a&&!b)return endTurn();
+ const x=D.x+a,y=D.y+b,m=D.mon.find(m=>m.x==x&&m.y==y);
+ if(m){hit(m,D.boost?1.5:1);D.boost=false;D.sta=Math.min(10,D.sta+2);if(has(5)&&m.hp>0&&Math.random()<.1)hit(m,1)}
+ else if(D.map[y]?.[x]){D.x=x;D.y=y;if(D.rp&&D.rp[0]==x&&D.rp[1]==y){D.rp=null;const o=D;return enter(o.f,RIFT[R(RIFT.length)],o)}
+  if(D.st&&D.st[0]==x&&D.st[1]==y){if(D.rift){D=D.back;say('균열에서 빠져나왔습니다.');save();return render()}return enter(D.f+1)}}
+ else return;
+ endTurn()
+}
+const SPR={49:'......y.....|.....yy.....|.....yyy....|....cyyc....|...cccccc...|..ccwccwcc..|..cckcckcc..|..cccccccc..|...ccddcc...|....cccc....|...d....d...|............',59:'............|............|..ww....ww..|.cwkc..cwkc.|.cccccccccc.|cccccccccccc|cckkkkkkkkcc|cccccccccccc|.cddccccddc.|cc.cccccc.cc|dd........dd|............',48:'............|............|....dddd....|..ddccccdd..|.dccddddccd.|.dcdccccdcd.|dddddddddddd|tttttttttyyy|.......yyyk.|.yy...yy.yy.|.yy...yy....|............',58:'............|............|.c.c........|.ccc......c.|ckcc.....cc.|ccccccccccc.|wwcccccccc..|..wccccccc..|..cc.cc.cc..|..c...c..c..|..d...d..d..|............',47:'....kkk.....|...ccccc....|..cwkcccc...|yyyccccccc..|.yy.ccccccc.|....cccccccc|...ddcccccdd|....dddddd..|.....cccc.cc|.....y..y...|....yy.yy...|............',57:'....cccc....|...cdddcc...|...ckcckc...|...dccccd...|....cddc....|..cccddccc..|.cc.cccd.cc.|.d..dccc..d.|....cccd....|...cc..cc...|...dc..cd...|..cc....cc..',46:'........cc..|.......c..y.|..........c.|.cc......cc.|c.c.....cc..|cc..ccccc...|.cccccccc...|..ckcccc....|cc.cccccc...|c.c.c.c.c...|..c.c.c.c...|............',56:'....cccc....|..cccccccc..|.cccccccccc.|.cckkcckkcc.|.cckkcckkcc.|.cccccccccc.|cc.cckkcc.cc|c..cccccc..c|...cccccc...|...cccccc...|...c.cc.c...|......c.....',45:'............|............|....kkkk....|..cccccccc..|.cccccccccc.|crcccccccccc|cccccccccccc|ppwcccccccc.|ppw.cccccc..|.w..dd..dd..|....dd..dd..|............',55:'....kkkk....|...kkkkkk...|...kwwwwk...|...wrwwrw...|c...wwww...c|cc.wkkkkw.cc|ccckkrrkkccc|cc.kkrrkk.cc|c..kkkkkk..c|c..kk..kk..c|...kk..kk...|..kk....kk..',44:'............|...cccccc...|..cccccccc..|..cyccccyc..|..cccddccc..|...wcccwc...|.ccccccccccc|cccdccccdccm|cc.cttttc.ct|cc.tttttt..t|...cc..cc...|..ddd..ddd..',54:'....cccc....|...cccccc...|...ckkkkc...|...krkkrk...|....cccc....|m..cccccc..m|mm.cccccc.mm|.mccccccccm.|..tcckkcct..|...cc..cc...|...cc..cc...|..kk....kk..',43:'...y....y...|...cccccc...|..ckyccykc..|..cccyyccc..|.cccccccccc.|ccyccccccycc|ccyycccccycc|cc.cyyyycccc|yy.ccyycc.yy|...cc..cc...|..cyc..cyc..|..kkk..kkk..',53:'.yy.yy.yy...|y.cycycyc.y.|.ccccccccc..|..cssssssc..|.c.syssys.c.|...ssssss...|....skks....|...cccccc...|..s.cccc.s..|....ccccc...|.....ccccccc|..cccccccc..',42:'.....yy.....|....yccy....|y...ckcc...y|cy..cccy..yc|ccy..cc..ycc|cccycccycccc|.cccccccccc.|..cccyycc...|.....yy.....|....ccycc...|...cc.y.cc..|..y...y...y.',52:'....cccc....|..cccccccc..|.cccccccccc.|.cwkccccwkc.|.cwwccccwwc.|.cccccccccc.|..cccccccc..|.c.cc..cc.c.|c..c.cc.c..c|c.cc.cc.cc.c|.cc..c..c.cc|c...cc..cc..',41:'....yyyy....|...y....y...|w...kkkk...w|ww..ssss..ww|www.srsr.www|wwwwssssswww|.wwwccccwww.|..wccyyccw..|.w.cccccc.wm|....cccc...m|...cccccc..m|..cccccccc..',51:'w..........w|ww........ww|.ww.cccc.ww.|..wccccccw..|..cyccccyc..|.cccccccccc.|cccckkkkcccc|cccwkrrkwccc|cccccccccccc|ccc.cccc.ccc|ccc......ccc|ddd......ddd',31:'.....ww.....|...cccccc...|..cycccycc..|..cccccccc..|..wkwkwkwc..|...ooooccc..|w.....occc.w|cc...occcc.c|.cc.occcc.cc|..cccccccc..|oocccccccoo.|.oooooooooo.',26:'............|.w........w.|..w.cccc.w..|...cccccc...|d..cycyc...d|dd.cccccc.dd|ddd.cwwc.ddd|...cccccc...|....cccc..y.|....c..c.yy.|...cc..cc.c.|........ccc.',25:'............|d..w....w..d|dd.cccccc.dd|dddcycycddd.|ddddccccdddd|dd.ccwwccdd.|d.cccccccc.d|..c.cccc.c..|..c.cddc.c..|....cc.cc...|...dd..dd...|..ttttttt...',24:'w..........w|ww.cccccc.ww|.wccccccccw.|...crccrc..m|...cccccc.mm|...cwwwwc.mm|.ccckwwkcccm|cccccccccc.t|cc.cccccc..t|...tttttt..t|...cc..cc...|..kkk..kkk..',23:'......o.....|..o..oo...o.|.....cc.....|....cccc....|...cwccwc...|...cccccc.o.|o.cccwwccc..|..c.cccc.c..|....cccc....|.....cc.o...|..o...c.....|............',22:'cc...cc...cc|crc.crrc.crc|ccw.cccc.wcc|.cc..cc..cc.|.cc..cc..cc.|..cc.cc.cc..|...cccccc...|..ccyyyycc..|.cccyyyyccc.|.cccccccccc.|..dd....dd.c|..ww....wwcc',21:'...y.yy.y...|...yyyyyy.oo|...wwwwww.oo|...wkwwkw..t|...wwwwww..t|....wkkw...t|..ccccccccwt|.cccdyydccct|.c.cccccc..t|...cccccc..t|..cccccccc.t|..cccccccc..',35:'............|..tttttttt..|.tccccccccct|.tcyccccyct.|.tccccccccc.|.wkwkwkwkww.|.kkkrrrrkkk.|.kwkwrrwkwk.|.tttttttttt.|.tccccyccct.|.tccccccct..|.tttttttttt.',19:'....cccc....|..cccccccc..|.cwwcccccwc.|ccwwccccwwcc|cccccwwccccc|.dddddddddd.|...wwwwww...|...wkwwkw...|...wwwwww...|...wwkkww...|..wwwwwwww..|..w.w..w.w..',18:'............|d..........d|dd..c..c..dd|ddd.cccc.ddd|ddddcrrcdddd|dddccccccddd|d.dcwccwcd.d|d..cccccc..d|....cccc....|....c..c....|............|............',17:'............|..y.........|..yyyy......|e.cccccc.e..|ccckccckcc..|..cccccccc.m|...cwwwcc.mm|..tttttttt.t|.ctttggttc.t|...tttttt..t|...cc..cc...|..dd...dd...',16:'....cccc....|...cccccc...|...cwccrc...|...cccccc...|....dkkd....|..ttcccccccc|.ctttccccccc|.c.ttttt....|.c.tcttt....|...tt.tt....|...cc..c....|..dd...dd...',15:'............|............|d..........d|.d..cccc..d.|d.dccccccd.d|.d.crccrc.d.|d.dccrrccd.d|.ddccccccdd.|d..cwccwc..d|d.d......d.d|..d......d..|............',14:'....cccc....|...ccccccc..|...cyccccccc|...ccccwwww.|....cccc....|m..ttcctt...|m.cttyyttc..|m.c.tyyt.c..|mm..tttt..c.|t...cc.cc.cc|t...c...c..c|...dd...dd..',13:'..w.w..w.w..|...cccccc...|..wcyccycw..|...cccccc...|.w.cdwwdc.w.|wcccccccccc |ccccddddcccc|cc.cccccc.cc|ww.cddddc.ww|...cc..cc...|..ccc..ccc..|..ddd..ddd..',12:'....kkk..mmm|...kkkkk.t.m|..kkwwwkkt..|..kwrwrwkt..|..kkwwwkkt..|...kcccktt..|..ccccccwt..|.cccccccct..|.cccccccct..|cccccccccc..|cc.ccc.cct..|c...c...ct..',11:'w..........w|.w..cccc..w.|..wccccccw..|...krkkrk..m|...cccccc..m|.ddccyycc..m|dddccccccc.m|dd.ccggccccg|dd.cccccc..t|dd.cc..cc...|d..cc..cc...|..ccc..ccc..',war:'....hhhh....|...hhhhhh...|...hssssh..w|...sesses..w|....ssss...w|..mbbbbbbm.w|.mmbbggbbmmw|.s.bbbbbb.sg|...bbggbb..g|...bb..bb...|...dd..dd...|..ddd..ddd..',rog:'....bbbb....|...bbbbbb...|...bssssb...|...besseb...|...bddddb...|..bbbbbbbb..|.wsbbggbbsw.|.w.bbbbbb.w.|...dbggbd...|...bb..bb...|...dd..dd...|..ddd..ddd..',mag:'.....b......|....bbb...o.|...bbbbb.ooo|.bbbbbbbbbo.|...sesses.g.|....wwww..g.|...bbwwbb.g.|..bbbwwbbbsg|..sbbbbbb.g.|...bbggbb.g.|..bbbbbbbbg.|..bbbbbbbb..',9:'............|............|............|.....cc.....|...cccccc...|..cwcccccc..|.cwwccccccc.|.ccekccekcc.|cccekccekccc|cccccddccccc|cccccccccccc|.dddddddddd.',8:'............|............|..pp....pp..|..pcc..ccp..|...cccccc...|..cecccce c.|..cccccccc..|...ccppcc...|...cwccwc...|..cccccccc.t|.cccccccccct|..pp....pp..',7:'...g.gg.g...|...gggggg...|e..cccccc..e|ccccccccccccc|..crccccrc..|...ccddcc...|....wccw..m.|..ttttttttmm|.cttggggttcm|...tttttt..t|...cc..cc..t|..ddd..ddd..',6:'....cccc....|...cccccc...|...ckcckc..m|...cccccc..m|....ckkc...m|.....cc....m|..cccccccc.m|.c.kccccK.cg|.c..cccc...t|....c..c....|....c..c....|...cc..cc...',5:'............|.c..c.......|.cccc.......|.crcc.....c.|ccccc....cc.|wwcccccccccc|..cccccccccc|...cccccccc.|...ccddddcc.|...cc....cc.|...c.....c..|..dd....dd..',4:'....kkkk....|...cccccc...|...crccrc..m|...cccccc.mm|...wcddcw.mm|.tttcccctttt|ttttttttttct|cc.tttttt..t|cc.kkggkk..t|...tt..tt...|...cc..cc...|..kkk..kkk..',3:'....cccc....|...cdccdc...|...cyccyc...|.cccccccccc.|cccccddccccc|ccdccccccdcc|cc.cccccc.cc|dd.ccdccc.dd|dd.cccccc.dd|...cc..cc...|..ccd..dcc..|..ddd..ddd..',2:'............|d.........d.|dd..cc...dd.|ddd.cyc.ddd.|ddddccccdddd|.dddcccwddd.|..ddccccdd..|....cyyc....|....cyyc...c|....cccc..cc|...cc..cccc.|..ww..ww....',1:'w..........w|ww.cccccc.ww|.wcccccccccw|dd.cyccyc.dd|ddccccccccdd|dddcwkkwcddd|ddddccccdddd|dd.ccyycc.dd|d..cyyyycc.d|...cyyyycc.c|..cc....cccc|.www...www..'};
+const PAL={h:'#b9c4d0',s:'#f1c7a0',e:'#17202a',w:'#f4f4ee',b:'#3f7fd9',m:'#aeb7c2',g:'#e6bc55',d:'#27384f',k:'#111418',r:'#ff4438',p:'#e79aa0',t:'#8a5a34',y:'#ffd34d',o:'#8ff0ff',K:'#d9d9d0'};
+function shade(h,f){const n=parseInt(h.slice(1),16);return`rgb(${(n>>16)*f|0},${(n>>8&255)*f|0},${(n&255)*f|0})`}
+function sprite(c,key,x,y,size,main){const rows=SPR[key].split('|'),n=rows.length,u=size/n;rows.forEach((row,j)=>{for(let i=0;i<n;i++){const q=row[i];if(!q||q=='.'||q==' ')continue;
+ c.fillStyle=main&&q=='c'?main:main&&q=='d'?shade(main,.6):PAL[q]||main;c.fillRect(x+Math.floor(i*u),y+Math.floor(j*u),Math.ceil(u),Math.ceil(u))}})}
+let fx=[];
+const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const add=(t,x,y,o={},wait=0)=>fx.push({t,x,y,s:performance.now()+wait,...o});
+const lunge=(e,to,wait=0)=>{e.lt=performance.now()+wait;e.ld=[Math.sign(to.x-e.x),Math.sign(to.y-e.y)]};
+function off(e,now){const p=(now-e.lt)/200;if(!(p>0&&p<1))return[0,0];const k=Math.sin(p*Math.PI)*11;return[e.ld[0]*k,e.ld[1]*k]}
+function glide(e){if(e.vx===undefined||calm||Math.abs(e.x-e.vx)>3||Math.abs(e.y-e.vy)>3){e.vx=e.x;e.vy=e.y}else{e.vx+=(e.x-e.vx)*.28;e.vy+=(e.y-e.vy)*.28}}
+// 2층: 숲 지형 (타일 좌표로 풀·꽃·나무 모양을 고정)
+function forest(c,x,y,px,py,open){
+ const h=((x*73856093)^(y*19349663))>>>0,box=(col,a,b,w,d)=>{c.fillStyle=col;c.fillRect(px+a,py+b,w,d)};
+ if(open){box(h%3?'#3f6b35':'#47753a',0,0,T,T);
+  for(let i=0;i<3;i++){const a=(h>>>(i*5))%26+2,b=(h>>>(i*4+3))%24+4;box('#6a9c4a',a,b,2,4);box('#6a9c4a',a+3,b+1,2,3)}
+  if(h%11==0){const a=(h>>>7)%20+5,b=(h>>>11)%20+5;box(h%2?'#f2e27a':'#f0a6c0',a,b,4,4);box('#fff',a+1,b+1,2,2)}}
+ else{box('#14261a',0,0,T,T);box('#5a3b24',13,20,6,11);const o=h%5-2;
+  for(const[col,a,b,w,d]of[['#1f4a29',4,9,24,14],['#2a6135',7,4,18,16],['#37783f',11,2,10,8]])box(col,a+o,b,w,d);box('#57995a',13+o,6,3,3);box('#57995a',19+o,12,3,3)}}
+// 6층: 바다 지형 (벽은 깊은 바다와 물결, 길은 모래톱과 얕은 물)
+function ocean(c,x,y,px,py,open,now){
+ const h=((x*73856093)^(y*19349663))>>>0,box=(col,a,b,w,d)=>{c.fillStyle=col;c.fillRect(px+a,py+b,w,d)};
+ if(open){box(h%3?'#d6bd84':'#d1b77d',0,0,T,T);
+  for(let i=0;i<4;i++)box(i%2?'#ead6a4':'#b89c64',(h>>>(i*5))%28+1,(h>>>(i*4+3))%28+1,2,2);
+  if(h%4==0){const b=(h>>>9)%18+6;box('#c4a970',4,b,10,2);box('#c4a970',12,b+2,12,2)}
+  if(h%19==0){box('#f6eee0',12,15,8,5);box('#d8c4a8',15,15,2,5)}
+  else if(h%23==0){const a=(h>>>7)%18+6,b=(h>>>11)%18+6;box('#e8785a',a,b+3,8,3);box('#e8785a',a+3,b,3,9)}}
+ else{box('#0b57c4',0,0,T,T);const w=calm?0:Math.floor(now/260+(h%8))%8;
+  for(const[a,b]of[[2,7],[14,21]]){const q=a+w;box('#5fb0ff',q,b,8,2);box('#a9d8ff',q+2,b-2,4,2)}
+  if(h%9==0){box('#1f6b52',22,12,3,20);box('#2a8a68',19,17,3,6)}}}
+// 다음 층으로 가는 파란 포탈
+function portal(c,x,y,now){
+ const t=calm?0:now/350,p=calm?0:Math.sin(now/220),oval=(w,h)=>{c.beginPath();c.ellipse(x,y,w,h,0,0,7)};
+ c.save();c.shadowColor='#3aa8ff';c.shadowBlur=10+p*4;c.fillStyle='#0a2f8f';oval(11,15);c.fill();c.shadowBlur=0;
+ c.fillStyle='#1f6fe0';oval(9,12.5);c.fill();c.fillStyle='#49a9ff';oval(5.5+p,8+p);c.fill();c.fillStyle='#d6f3ff';oval(2.2,3.5);c.fill();
+ c.lineWidth=1.6;c.strokeStyle='#a8e4ff';for(let i=0;i<3;i++){c.beginPath();c.ellipse(x,y,8-i*1.8,11.5-i*2.6,0,t*(1+i*.4)+i*2,t*(1+i*.4)+i*2+1.9);c.stroke()}
+ c.strokeStyle='#7fd0ff';oval(11,15);c.stroke();
+ c.fillStyle='#e8faff';for(let i=0;i<4;i++){const a=t*.8+i*1.57;c.fillRect(x+Math.cos(a)*13-1,y+Math.sin(a)*15-1,2,2)}
+ c.restore()}
+function draw(){
+ const now=performance.now(),c=$('c').getContext('2d');fx=fx.filter(e=>now-e.s<650);
+ c.fillStyle='#0b0e11';c.fillRect(0,0,352,352);glide(D);c.save();
+ if(!calm&&fx.some(e=>e.t=='shake'&&now>e.s&&now-e.s<220))c.translate(Math.random()*8-4,Math.random()*8-4);
+ const sx=x=>Math.round((x-D.vx+5)*T),sy=y=>Math.round((y-D.vy+5)*T),near=(x,y)=>Math.hypot(x-D.x,y-D.y)<5;
+ for(let y=D.y-7;y<=D.y+7;y++)for(let x=D.x-7;x<=D.x+7;x++){if(x<0||y<0||x>=N||y>=N)continue;
+  const n=near(x,y),px=sx(x),py=sy(y);if(n)D.seen.add(x+','+y);if(!D.seen.has(x+','+y))continue;
+  c.globalAlpha=n?1:.45;if(D.f==2&&!D.rift)forest(c,x,y,px,py,D.map[y][x]);else if(D.f==6&&!D.rift)ocean(c,x,y,px,py,D.map[y][x],now);else{c.fillStyle=D.map[y][x]?D.rift?.c||'#38424d':'#171d24';c.fillRect(px,py,T-1,T-1)}
+  if(D.st&&D.st[0]==x&&D.st[1]==y)portal(c,px+16,py+16,now)
+  if(D.rp&&D.rp[0]==x&&D.rp[1]==y){const w=calm?7:7+Math.sin(now/180)*3;c.fillStyle='#b57bff';c.beginPath();c.ellipse(px+16,py+16,w,14,now/700,0,7);c.fill()}
+  c.globalAlpha=1}
+ D.mon.forEach((m,i)=>{glide(m);if(!near(m.x,m.y))return;const k=M[m.id],[ox,oy]=off(m,now),px=sx(m.vx)+ox,py=sy(m.vy)+oy,bob=calm?0:Math.round(Math.sin(now/220+i*1.7)*1.5);
+  sprite(c,m.id,m.lord?px-4:px+2,py+(m.lord?-6:4)+bob,m.lord?40:m.g==1?28:26,now<m.flash+120&&now>m.flash?'#ffffff':k.c);
+  c.fillStyle='#000c';c.fillRect(px,py+21,10,11);c.fillStyle='#fff';c.font='bold 10px sans-serif';c.textAlign='center';c.fillText(m.g,px+5,py+30);
+  c.fillStyle='#e5685c';c.fillRect(px+3,py+1,26*m.hp/m.max,3);
+  if(m.lord){c.fillStyle='#ffd34d';c.font='bold 15px sans-serif';c.fillText('♛',px+5,py+13)}
+  if(m.boss){c.strokeStyle='#e6bc55';c.lineWidth=2;c.strokeRect(px+1,py+4,29,27)}
+  if(m.cast){c.fillStyle='#d78bff';c.font='bold 18px sans-serif';c.fillText('✸',px+27,py+17)}
+  if(m.charge){c.fillStyle=!calm&&now%400<200?'#ffd34d':'#ff5040';c.font='bold 18px sans-serif';c.fillText('!',px+27,py+17)}});
+ const[hx,hy]=off(D,now);if(D.hide)c.globalAlpha=.4;sprite(c,S.cls,sx(D.vx)+2+hx,sy(D.vy)+1+hy+(calm?0:Math.round(Math.sin(now/300))),30);c.globalAlpha=1;
+ for(const e of fx){const p=(now-e.s)/(e.t=='num'?650:320);if(p<0||p>1)continue;const px=sx(e.x)+16,py=sy(e.y)+16;c.globalAlpha=1-p*p;c.lineCap='round';
+  if(e.t=='num'){c.font=`bold ${e.big?19:14}px sans-serif`;c.textAlign='center';c.lineWidth=3;c.strokeStyle='#000';c.strokeText(e.v,px,py-8-p*22);c.fillStyle=e.c;c.fillText(e.v,px,py-8-p*22)}
+  if(e.t=='slash'){c.strokeStyle='#fff';c.lineWidth=4*(1-p)+1;c.beginPath();c.arc(px,py,15,-2.4+p*3,-.9+p*3);c.stroke()}
+  if(e.t=='ring'){c.strokeStyle=e.c;c.lineWidth=4;c.beginPath();c.arc(px,py,12+p*e.r,0,7);c.stroke()}
+  if(e.t=='bolt'){const q=Math.min(1,p*1.6),bx=px+(sx(e.tx)+16-px)*q,by=py+(sy(e.ty)+16-py)*q;c.fillStyle='#8ff0ff';c.beginPath();c.arc(bx,by,7,0,7);c.fill();c.strokeStyle='#3f7fd9';c.lineWidth=3;c.stroke()}
+  if(e.t=='poof'){c.fillStyle=e.c;for(let k=0;k<10;k++){const g=k*.63;c.fillRect(px+Math.cos(g)*p*26-2,py+Math.sin(g)*p*26-2+p*p*12,5,5)}}}
+ c.globalAlpha=1;c.restore()
+}
+(function loop(){if(D&&S.cls)draw();requestAnimationFrame(loop)})();
+// 계층군주: [층, 이름, 등급, 체력, 공격, 색, 바탕 몬스터, (예전 제물)]
+const LORD={};
+for(const[f,n,g,hp,a,c,base,cost]of[
+ [1,'점액의 군주',2,650,88,'#35d07f',2,{3:3}],
+ [2,'고블린 군주',2,820,102,'#5f9a2f',2,{3:4}],
+ [3,'해골 대제',2,1100,124,'#f0ead0',12,{3:5,2:1}],
+ [4,'피의 늑대왕',2,1200,132,'#d33a4a',12,{3:6,2:1}],
+ [5,'강철 패왕',2,1450,146,'#8fb4d8',2,{3:6,2:2}],
+ [6,'저주받은 용',1,2100,150,'#8fae35',1,{3:8,2:3}],
+ [7,'심연의 기사',1,2600,165,'#3b4fc4',11,{3:8,2:4,1:1}],
+ [8,'망령 황제',1,3200,185,'#42c9b0',21,{3:10,2:6,1:1}],
+ [9,'종말의 해왕',1,4000,215,'#12609c',31,{3:12,2:8,1:2}],
+ [10,'태초의 어둠',1,16000,390,'#3a1450',1,{3:20,2:16,1:3}]]){
+ const id=100+f;LORD[f]={id,g,cost,base};M[id]={...M[base],n,hp:Math.round(hp*1.25*9),a:Math.round(a*1.15*2.7),c,cd:0};MSK[id]=MSK[base]}
+// 1층 군주 소환 시 10% 확률로 대신 나타나는 공포의 군주 (1등급)
+M[111]={...M[1],n:'공포의 군주 드레드피어',hp:45000,a:540,c:'#8a1238',cd:0};
+MSK[111]={n:'공포의 포효',d:'3칸 안, 2배 피해와 기력 -4',r:3,m:2,drain:4};
+// 2층 전용 고블린 계열: [번호(끝자리=등급), 이름, 체력배율, 공격배율, 색, 정수 스킬, 설명, 보너스, 값]
+for(const[id,n,h,a,c,sk,d,kind,v]of[
+ [69,'고블린 졸개',1,1,'#7fae45','잔꾀','회피 4%','dodge',4],
+ [68,'고블린 전사',1.15,1,'#5f9a3a','전사의 근성','최대 체력 6% 증가','php',6],
+ [78,'고블린 궁수',.85,1,'#8fbf4a','매의 눈','치명타 6%','crit',6],
+ [88,'고블린 도적',.8,1.15,'#4f8a55','빠른 손','마석 판매가 12% 증가','gold',12],
+ [98,'고블린 주술사',.9,.9,'#6aa57a','부족의 주술','경험치 12% 증가','xp',12],
+ [67,'고블린 대장',1.1,1.05,'#4d7f2c','지휘','공격 8% 증가','pa',8],
+ [66,'홉고블린',1.15,1.05,'#8a8f3a','우두머리의 힘','최대 체력 10% 증가','php',10]]){
+ const b=M[id%10];M[id]={...b,n,c,sk,d,cd:0,bonus:[kind,v],hp:Math.round(b.hp*h),a:Math.round(b.a*a)}}
+MSK[78]={n:'화살 사격',d:'4칸 안의 먼 거리 공격',r:4,m:1.1};
+MSK[98]={n:'치유 주술',d:'자신의 체력 35% 회복',r:4,m:0,heal:.35};
+const GOB={9:[69],8:[68,78,88,98],7:[67],6:[66]};
+Object.assign(SPR,{69:'............|............|.c..cccc..c.|.cc.cccc.cc.|..cckcckcc..|...cccccc...|...cwkkwc..t|....cccc...t|...tttttt.t.|..c.tttt.c..|....c..c....|...dd..dd...',68:'............|....mmmm....|.c..cccc..c.|.cc.cccc.ccw|..cckcckcc.m|...cccccc..m|...cwkkwc..m|....cccc...m|gg.tttttt.gm|g.c.tttt.cct|gg..c..c....|...dd..dd...',78:'.....r......|....tttt....|.c..cccc..c.|.cc.cccc.ct.|..cckcckccwt|...cccccc.wt|...cwkkwc.wt|w...cccc..wt|t..tttttt.wt|t.c.tttt.ct.|....c..c....|...dd..dd...',88:'............|....kkkk....|.c.kcccck.c.|.cckcccckcc.|..cckcckcc..|...cccccc...|...cwkkwc...|w...cccc...w|w..kkkkkk..w|..c.tttt.c..|....c..c....|...dd..dd...',98:'.....r......|....r.yr...o|.c..cccc..oo|.cc.cccc.cct|..cckcckcc.t|...cccccc..t|...cwkkwc..t|....cccc...t|...trrrrt..t|..c.rrrr.c.t|....c..c...t|...dd..dd..t',67:'.....y.y....|....yyyy....|.c..cccc..c.|.cc.cccc.ccw|..cckcckcc.m|...cccccc..m|...cwkkwc..m|....cccc...m|...mmmmmm.gm|.rr.tttt.cct|....c..c....|...dd..dd...',66:'............|...mmmmmm.mm|.c..cccc..tt|.cc.cccc.ctt|..cckcckcctt|...cccccc..t|...cwkkwc..t|....cccc...t|.ccttttttc.t|.cc.tttt.c.t|..c.c..c.c..|...dd..dd...'});
+// 정수 스킬: 모든 정수에 하나씩. 패시브는 그대로 함께 적용
+// 5~9등급 패시브는 약하게 조정
+for(const k in M){const id=+k,b=M[id].bonus;if(id<100&&id%10>=5&&b){const v=Math.max(1,Math.round(b[1]*.4));M[id].d=M[id].d.replace(String(b[1]),v);M[id].bonus=[b[0],v]}}
+M[5].d='10% 확률로 두 번 공격';M[7].d='마석 판매가 +8%';M[8].d='공격 5% 회피';M[9].d='3턴마다 체력 1 회복';
+for(const[id,sk,kind,v,d]of[[2,'비룡의 비늘','pa',12,'공격 12% 증가'],[4,'전사의 육체','php',10,'최대 체력 10% 증가'],[6,'낡은 뼈','crit',2,'치명타 확률 +2%']])Object.assign(M[id],{sk,d,cd:0,bonus:[kind,v]});
+const ESK={};
+for(const line of `1|용의 포효|a 3 400;s 3 2|12
+11|마왕검|t 2 650 1;h 20|10
+21|영혼 폭풍|a 4 320;e 4|11
+31|해일|a 4 350;s 4 1|12
+41|타락의 심판|q 4 35;y 2|12
+51|대지 붕괴|a 2 450;s 2 2|12
+2|화염 숨결|a 1 320;p 1 3 40|10
+12|사형 선고|x 3 30;t 3 450 1|10
+22|여덟 머리|t 2 130 4;h 12|10
+42|불사의 불꽃|h 40;a 2 200|14
+52|촉수 속박|a 3 220;s 3 2|11
+3|바위 방벽|w 4;a 1 200|12
+13|가시 폭발|a 2 300|9
+23|절대 영도|a 3 180;s 3 3|12
+43|용암 분출|a 2 250;p 2 4 50|10
+53|석화의 눈|s 4 4;t 4 250 1|12
+4|전투 함성|h 35;r 4|20
+14|꼬리 휩쓸기|a 1 300;v|10
+24|돌진|t 3 380 1;s 3 2|9
+44|야생 재생|h 35;z|14
+54|그림자 습격|y 3;t 4 350 1|10
+5|물어뜯기|t 1 160 1|10
+15|거미줄|s 2 1|11
+25|석화 낙하|a 1 110|12
+45|들이받기|t 1 150 1|10
+55|흡혈|t 1 120 1;h 6|12
+6|강타|t 1 150 1|10
+16|썩은 손톱|p 1 3 25|10
+26|불똥|t 2 120 1|9
+46|꼬리 찌르기|p 1 3 30|10
+56|스며들기|y 1|13
+66|몽둥이질|t 1 160 1|10
+7|돈주머니|g 5|15
+17|땅굴|v|12
+47|쪼기|t 1 130 1|9
+57|붕대 감기|h 10|14
+67|돌격 명령|b|9
+8|줄행랑|v|13
+18|살짝 물기|t 1 110 1;h 3|11
+48|웅크리기|w 1|15
+58|짖기|e 2|13
+68|방패 밀기|s 1 1|11
+78|돌팔매|t 3 100 1|10
+88|모래 뿌리기|s 1 1|12
+98|작은 주문|h 8|13
+9|점액 튀기기|t 1 110 1|10
+19|포자|p 1 2 20|11
+49|불씨|t 1 120 1|10
+59|진흙 던지기|s 1 1|13
+69|막대 휘두르기|t 1 120 1|9`.split('\n')){const[id,name,spec,cd]=line.split('|');ESK[id]=mkSkill(name,spec,cd)}
+function essSkill(g){
+ const q=ESK[g];if(!D||!q||!S.eq.includes(g)||D.cd[g]>0)return;
+ const t=D.mon.filter(m=>reach(m)<=q[2]).sort((a,b)=>reach(a)-reach(b));
+ if(q[2]&&!t.length&&!q[5]){say('사거리 안에 적이 없습니다.');return render()}
+ const d=D;say(`${q[0]}!`);t.forEach(m=>add('ring',m.x,m.y,{c:M[g].c,r:22}));q[4](t);if(D!==d)return render();
+ D.cd[g]=q[3]+1;endTurn()
+}
+// 계층군주 정수: 토벌하면 반드시 획득. [id, 스킬(패시브)명, 보너스, 값, 설명, 체력, 공격, 방어, 액티브명, 효과, 대기]
+for(const[id,sk,kind,v,d,hp,a,df,name,spec,cd]of[
+ [101,'점액 재생','regen',20,'3턴마다 체력 20 회복',200,25,15,'점액 해일','a 3 350;p 3 4 50;h 20',12],
+ [102,'군주의 호령','pa',18,'공격 18% 증가',260,35,18,'고블린 총공격','t 3 180 5;r 4',12],
+ [103,'불멸의 뼈','pd',30,'방어 30% 증가',330,42,35,'해골 장벽','w 4;a 2 350',13],
+ [104,'피의 굶주림','vamp',12,'준 피해의 12% 회복',400,60,28,'피의 송곳니','t 3 600 2;h 25',11],
+ [105,'강철 육체','dr',15,'받는 피해 15% 감소',600,65,55,'패왕 강림','a 2 500;s 2 2',12],
+ [106,'저주의 비늘','crit',22,'치명타 확률 +22%',650,95,50,'저주의 화염','a 4 450;p 4 5 60',12],
+ [107,'심연의 장막','dodge',22,'공격 22% 회피',750,105,60,'심연 가르기','t 4 900 2;y 3',12],
+ [108,'황제의 권능','double',30,'추가타 확률 30%',850,130,70,'망령 군단','a 5 480;q 5 30',13],
+ [109,'해왕의 가호','php',30,'최대 체력 30% 증가',1100,160,85,'대해일','a 5 650;s 5 3',13],
+ [110,'태초의 힘','pa',40,'공격 40% 증가',1800,300,150,'태초의 종말','a 5 1000;q 5 40;h 30',15],
+ [111,'공포의 지배','boss',40,'강적 피해 40% 증가',900,140,70,'절대 공포','s 5 4;a 5 550;w 2',13]]){
+ const f=id==111?7:id-100;Object.assign(M[id],{sk,d,cd:0,bonus:[kind,v],es:[hp,a,df],gold:3000*f});ESK[id]=mkSkill(name,spec,cd)}
+// 정수·장비가 강해진 만큼 8~1등급 몬스터 강화 (끝자리=등급, 9등급과 군주는 제외)
+for(const k in M){const id=+k,g=id%10;if(id<100&&g>=1&&g<=8){M[id].hp=Math.round(M[id].hp*[0,2.2,2.2,2.2,2.2,2.2,1.8,1.6,1.4][g]);M[id].a=Math.round(M[id].a*[0,1.3,1.3,1.3,1.3,1.3,1.2,1.15,1.1][g])}}
+const grade=g=>g>100?'♛ 군주':g%10+'등급';
+const lordOn=()=>S.eq.some(i=>i>100);
+function lordEss(id){
+ if(Math.random()>=.15)return;
+ if(S.own.includes(id))S.dup[id]=(S.dup[id]||0)+1;else{S.own.push(id);if(S.eq.length<slots()&&!lordOn()){const o=me().hp;S.eq.push(id);S.hp+=me().hp-o}}
+ say(`✦ 계층군주 「${M[id].n}」의 정수 획득!`)
+}
+// 계층군주 전용 외형 (16×16)
+Object.assign(SPR,{111:'..y..........y..|..yy........yy..|...yy.kkkk.yy...|....ykkkkkky....|....kccccccck...|...kcrrccrrcck..|...kcryccyrcck..|...kccckkccck...|....kwkwkwkk....|.m..kkwkwkk..m..|.mmcccccccccmm..|mm.ccckrrkcc.mm.|m..cccrrrrcc..m.|...ccckrrkccc...|..cc.cc..cc.cc..|..k..kk..kk..k..',101:'.....g.gg.g.....|.....gggggg.....|.....grggrg.....|....cccccccc....|...cwwccccccc...|..cwwcccccccccc.|..ccccccccccccc.|.cckkcccccckkcc.|.cckwcccccckwcc.|cccccccccccccccc|cccdkkkkkkkkdccc|ccccdwkwkwkdcccc|cccccddddddccccc|dcccccccccccccd.|.ddddddddddddd..|dd..dd....dd..dd',
+ 102:'....y..yy..y....|....yy.yy.yy....|....yyyrryyy....|c...cccccccc...c|cc.cccccccccc.cc|.cccrrccccrrccc.|..ccrkccccrkcc..|...cccccccccc...|...cwkkkkkkwc..m|....cwkwwkwc..mm|.rrtttccccttt.mm|rrr.ttgggtt.cc.t|rr.cctttttt.cc.t|rr.cctttttt....t|....ccc..ccc....|...ddd....ddd...',
+ 103:'....g.g..g.g....|....gggrrggg..y.|....cccccccc.yyy|...cckkcckkcc.y.|...cckrcckrcc.g.|....cccKKccc..g.|.....ckwkwc...g.|..rr..cccc..rrg.|.rrrcccccccccrg.|.rr.c.cccc.c.rc.|rrr...cKKc....g.|rrr.cccccccc..g.|rr..gggggggg..g.|r....cc..cc...g.|.....cc..cc.....|....ccc..ccc....',
+ 104:'...g.g.g........|...ggggg........|..c.....c.......|..cc...cc.......|..ccccccc.....cc|.cyyccyyc....ccc|.crkccrkc...cccw|cccccccccccccccw|wwcccccccccccccc|kkwccrrccccccccc|.wwwcrrrcccccccc|...cccrrcccccccc|...ccccccccccccc|...ccc.ccc.cccc.|...cc..cc...cc..|..www.www..www..',
+ 105:'......rrr.......|.....mmmmm......|....cccccccc....|....ckkkkkkc....|....ckyk kyc....|....cccmmccc....|mmmmmccccccccc..|mgggmcccgccccccm|mgrgmccgggcc.ccm|mgggmcccgccc.ccm|mgggmmccccc..mmm|.mgm.cggggc...t.|..m..cccccc...t.|.....cc..cc.....|....mcc..ccm....|...mmmm..mmmm...',
+ 106:'.w............w.|dw...y....y...wd|ddw..yccccy..wdd|dddw.cccccc.wddd|ddddccrccrccdddd|dddddcccccccdddd|dd.ddwkwkwkdd.dd|d...dcrrrrcd...d|.....ccppcc.....|....ccyyyycc....|...cccyyyycc....|..cc.cyyyycc....|..ww.cccccccc...|....cc....cccc..|...www...www.cc.|.............yc.',
+ 107:'ww............ww|.ww..........ww.|..ww.cccccc.ww..|...wccccccccw...|....ckkkkkkc....|....ckokkokc..o.|....cckkkkcc..o.|.ddccccccccccdo.|dddcccoooocccdo.|dd.ccoccccocc.o.|d..ccccoocccc.o.|d..kcccooccck.o.|...kccccccccgggg|....ccc..ccc..t.|....cc....cc..t.|...kkk....kkk...',
+ 108:'...g..g..g..g...|...gg.gggg.gg...|...ggggoogggg...|....cccccccc....|...cckkkkkkcc...|..cckkokkokkcc..|..cckkkkkkkkcc.o|..ccckwkwkkccc.o|.cccccgggccccc.g|cc.cccccccccc.cg|c..ccccgcccccc.g|w..cccgggcccc..g|...ccccgccccc..g|....c.ccc.cc...g|...c..c.c..c....|......c...c.....',
+ 109:'m.m.m...........|m.m.m.g.gg.g....|mmmmm.gggggg....|..m..cccccccc...|..m.cwkccccwkc..|..m.cwwccccwwc..|..m.cccccccccc..|..ssccooooooccc.|..mc.oooooooo.cc|..m.coowwwwooc.c|..m.cccooooccc..|..m.c.cccccc.c..|....c.cc..cc.c..|...cc.c....c.cc.|..cc..cc..cc..cc|.cc....c..c....c',
+ 110:'r......rr......r|.c....cccc....c.|..c.cccccccc.c..|...cccccccccc...|.cccwwwwwwwwccc.|ccwwwrrrrrrwwwcc|c.wwrrykkyrrww.c|c.wwrrkkkkrrww.c|..wwrrykkyrrww..|.ccwwrrrrrrwwcc.|cc.ccwwwwwwcc.cc|c..cccccccccc..c|..cc.cc..cc.cc..|.cc..c....c..cc.|cc..cc....cc..cc|r...r......r...r'});
+// 계층군주는 마석을 바쳐 소환
+const lordReady=f=>Object.entries(LORD[f].cost).every(([g,n])=>total(+g)>=n);
+
+// 드레드피어가 있는 동안 1층의 몬스터는 모습은 그대로, 능력치는 4등급이 되고 스킬을 씀
+function awaken(m){
+ if(m.lord||m.g<=4)return;
+ const name=M[m.id].sk,k=[{d:'2칸 안, 1.8배 피해',r:2,m:1.8},{d:'3칸 안, 1.4배 피해와 지속 피해',r:3,m:1.4,dot:.25},{d:'2칸 안, 1.5배 피해와 기력 -3',r:2,m:1.5,drain:3}][m.id%3];
+ Object.assign(m,{g:4,hp:M[4].hp,max:M[4].hp,am:M[4].a/M[m.id].a,msk:{n:name,...k},scd:1,charge:0,cast:0})
+}
+function dreadRise(){D.dread=true;D.mon.forEach(awaken);say('☠ 공포가 퍼집니다! 1층의 몬스터들이 4등급의 힘을 얻고 스킬을 씁니다.')}
+function summonLord(free_){
+ const f=D.f,L=LORD[f];if(D.rift||D.mon.some(m=>m.lord)||(!free_&&!lordReady(f)))return;
+ if(!free_)for(const[g,n]of Object.entries(L.cost)){S.corpse[g]-=n;if(!S.corpse[g])delete S.corpse[g]}
+ if(f==10)M[110].a=Math.round(390*1.15*2.7);
+ let p=null;for(const[a,b]of[[3,0],[-3,0],[0,3],[0,-3],[2,0],[-2,0],[0,2],[0,-2],[1,1],[-1,-1],[1,0],[-1,0],[0,1],[0,-1]])if(free(D.x+a,D.y+b)){p=[D.x+a,D.y+b];break}
+ const dread=f==1&&Math.random()<.1,id=dread?111:L.id;if(dread)dreadRise();
+ p=p||spot();D.mon.push({g:dread?1:L.g,id,x:p[0],y:p[1],hp:M[id].hp,max:M[id].hp,lord:f,scd:2});
+ say(`♛ ${f}층 계층군주 「${M[id].n}」이(가) 강림했습니다!`);add('ring',p[0],p[1],{c:'#ff4050',r:80});add('shake',0,0);save();render()
+}
+const el=(p,html,label,fn,off)=>{const d=document.createElement('div');d.className='item';d.innerHTML=`<span>${html}</span>`;if(label){const b=document.createElement('button');b.textContent=label;b.disabled=!!off;b.onclick=fn;d.append(b)}p.append(d)};
+const head=(p,t)=>{const h=document.createElement('h2');h.textContent=t;p.append(h)};
+const done=()=>{save();render()};
+function switchTo(i){C.cur=i;S=C.list[i];D=null;logs=[];fx=[];invOpen=false;ask=null;picking=false;S.hp=me().hp;if(S.cls)say(`${S.name}(으)로 플레이합니다.`);done()}
+function removeChar(i){C.list.splice(i,1);if(!C.list.length)C.list=[fresh()];if(i<C.cur)C.cur--;else if(i==C.cur)C.cur=0;S=C.list[C.cur];logs=[];ask=null;save();render()}
+function newChar(){if(C.list.length>=MAXCH)return;save();C.list.push(fresh());switchTo(C.list.length-1)}
+function roster(){
+ $('stat').innerHTML='';$('dun').hidden=true;$('ess').innerHTML='';$('log').innerHTML='';const t=$('town');t.innerHTML='';head(t,`캐릭터 선택 (${C.list.length}/${MAXCH})`);
+ C.list.forEach((c,i)=>{el(t,`<b></b>${i==C.cur?' <b style="color:var(--acc)">[플레이 중]</b>':''}<br><small>${c.cls?`${CLS[c.cls].n} · Lv.${c.lv} · ${c.gold}골드 · 최고 ${c.max}층`:'생성 전'}</small>`,'선택',()=>switchTo(i));
+  const row=t.lastElementChild;row.querySelector('b').textContent=c.name||'새 캐릭터';
+  const x=document.createElement('button');x.textContent=ask=='c'+i?'정말 삭제':'삭제';x.onclick=()=>{if(ask!='c'+i){ask='c'+i;return render()}removeChar(i)};row.append(x)});
+ const b=document.createElement('button');b.textContent='+ 새 캐릭터 만들기';b.style.marginTop='12px';b.disabled=C.list.length>=MAXCH;b.onclick=newChar;t.append(b)
+}
+function create(){
+ $('stat').innerHTML='';$('dun').hidden=true;$('ess').innerHTML='';$('log').innerHTML='';const t=$('town');t.innerHTML='';head(t,'캐릭터 만들기');
+ const cv=document.createElement('canvas');cv.width=288;cv.height=96;cv.style.cssText='aspect-ratio:3;image-rendering:pixelated;margin-bottom:8px';['war','rog','mag'].forEach((k,n)=>sprite(cv.getContext('2d'),k,n*96+12,12,72));t.append(cv);
+ if(C.list.length>1){const b=document.createElement('button');b.textContent='← 캐릭터 목록';b.onclick=()=>{removeChar(C.cur);picking=true;render()};t.append(b)}
+ const i=document.createElement('input');i.id='nm';i.placeholder='이름을 입력하세요';i.maxLength=10;i.value=S.name;t.append(i);
+ for(const k in CLS){const c=CLS[k];el(t,`<b>${c.n}</b><br><small>${c.d} · 체력 ${c.hp} 공격 ${c.a} 방어 ${c.df}<br>고유기 ${c.sp[0]}: ${c.sp[2]}${EXTRA[k]?'<br>전용기 '+EXTRA[k].map(i=>ACT[i][0]).join(', '):''}</small>`,'선택',()=>{S.cls=k;S.name=i.value.trim()||'모험가';S.hp=me().hp;say(`${c.n} ${S.name}의 모험이 시작됩니다.`);done()})}
+}
+let shop=0,invOpen=false,tab='ess',ask=null,numTab=0;const nbk=n=>n>=100?Math.floor(n/100):0;
+const price=id=>M[id].gold*10;
+// 판매는 두 번 눌러 확정
+function sellBtn(row,key,gold,fn,off){const b=document.createElement('button');b.textContent=ask==key?`확인 ${gold}골드`:`판매 ${gold}`;b.disabled=!!off;b.onclick=()=>{if(ask!=key){ask=key;return render()}ask=null;fn();S.gold+=gold;say(gold+'골드에 팔았습니다.');done()};row.append(b)}
+function inventory(){
+ const e=$('ess');e.innerHTML='';
+ const btn=(p,t,fn,on)=>{const b=document.createElement('button');b.textContent=t;b.onclick=fn;if(on){b.style.borderColor='var(--acc)';b.style.color='var(--acc)';b.setAttribute('aria-pressed','true')}p.append(b)};
+ const top=document.createElement('div');top.className='row';top.style.marginTop='12px';btn(top,invOpen?'인벤토리 닫기':'🎒 인벤토리 열기',()=>{invOpen=!invOpen;ask=null;render()});e.append(top);
+ if(invOpen){
+  const tabs=document.createElement('div');tabs.className='row';tabs.style.marginTop='8px';
+  for(const[k,t]of[['ess','정수'],['num','넘버스'],['rel','계층보구'],['bag','장비·소지품']])btn(tabs,t,()=>{tab=k;ask=null;render()},tab==k);e.append(tabs);
+  const row=()=>e.lastElementChild;
+  if(tab=='ess'){head(e,`정수 (장착 ${S.eq.length}/${slots()}칸)`);if(S.own.some(i=>i>100))el(e,'<small>계층군주 정수는 한 개만 장착할 수 있습니다.</small>');
+   if(!D)el(e,'<small>판매 버튼은 두 번 눌러야 팔립니다. 장착 중인 마지막 1개는 해제해야 팔 수 있습니다.</small>');else el(e,'<small>장착 변경과 판매는 마을에서 할 수 있습니다.</small>');
+   if(S.mimic){el(e,`5등급 미믹 정수 × ${S.mimic}<br><small>일회용 · 넘버스 아이템 1개 + 1000~3000골드</small>`,'사용',useMimic);if(!D)sellBtn(row(),'mimic',price(35),()=>S.mimic--)}
+   if(!S.own.length&&!S.mimic)el(e,'<small>아직 없습니다. 몬스터를 잡으면 낮은 확률로 떨어집니다.</small>');
+   for(const g of [...S.own].sort((a,b)=>(a>100?0:a%10)-(b>100?0:b%10)||a-b)){const k=M[g],on=has(g),extra=S.dup[g]||0;
+    el(e,`${grade(g)} ${k.n}${extra?' × '+(extra+1):''}${on?' <b style="color:var(--acc)">[장착]</b>':''} · <b>${k.sk}</b><br><small style="color:var(--acc)">스킬 【${ESK[g][0]}】 ${ESK[g][1]} (대기 ${ESK[g][3]}턴)</small><br><small>패시브 ${k.d} · 체력+${k.es[0]} 공격+${k.es[1]} 방어+${k.es[2]}</small>`,on?'해제':'장착',()=>{const o=me().hp;if(on)S.eq=S.eq.filter(x=>x!=g);else S.eq.push(g);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&(S.eq.length>=slots()||(g>100&&lordOn()))));
+    if(!D)sellBtn(row(),'e'+g,price(g),()=>{if(S.dup[g])S.dup[g]--;else S.own=S.own.filter(x=>x!=g)},on&&!extra)}}
+  if(tab=='num'){head(e,`넘버스 (장착 ${S.neq.length}/2) · 수집 ${S.num.length}/999`);if(!S.num.length)el(e,'<small>균열의 수호자나 미믹 정수에서 얻습니다.</small>');
+   const nt=document.createElement('div');nt.className='row';nt.style.cssText='margin:6px 0;flex-wrap:wrap';for(let k=0;k<10;k++){const c=S.num.filter(n=>nbk(n)==k).length;btn(nt,(k?k*100+'번대':'1~99')+(c?` (${c})`:''),()=>{numTab=k;ask=null;render()},numTab==k)}e.append(nt);
+   if(!S.num.some(n=>nbk(n)==numTab))el(e,'<small>이 번호대의 넘버스가 없습니다.</small>');
+   for(const n of [...S.num].filter(n=>nbk(n)==numTab).sort((a,b)=>a-b)){const it=item(n),on=S.neq.includes(n);if(n==777){neckPanel(e);continue}if(it.once!==undefined){el(e,`${nb(n)}No.${n} <small>[일회용]</small> <b>${it.name}</b><br><small style="color:var(--gold)">사용하면: ${it.text}${ONCE[it.once][2]?'':' (던전에서만)'}</small>`,'사용',()=>useNum(n),!D&&!ONCE[it.once][2]);continue}if(it.slot){const w=S.ng[it.slot]==n;el(e,`${nb(n)}No.${n} <small>[${it.grade} · ${SN[it.slot]}]</small> <b>${it.name}</b>${w?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small><br><small style="color:var(--acc)">${WS[n]?'스킬':'특성'} 【${trait(n).name}】 ${trait(n).text}</small><br><small><i>${trait(n).lore}</i></small>`,w?'해제':'장착',()=>wearNum(n),!!D||(it.mage&&S.cls!='mag'));continue}el(e,`${nb(n)}No.${n} <small>[${it.grade}]</small> <b>${it.name}</b>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small><br><small style="color:var(--acc)">${WS[n]?'스킬':'특성'} 【${trait(n).name}】 ${trait(n).text}</small><br><small><i>${trait(n).lore}</i></small>`,on?'해제':'장착',()=>{const o=me().hp;if(on)S.neq=S.neq.filter(x=>x!=n);else S.neq.push(n);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&S.neq.length>=2))}}
+  if(tab=='rel'){head(e,`계층보구 (장착 ${S.req.length}/1)`);if(D)el(e,'<small>장착 변경은 마을에서 할 수 있습니다.</small>');
+   for(let f=1;f<=10;f++){const own=S.lords[f],on=S.req.includes(f);el(e,`${f}층 <b>${own?RELIC[f][0]:'???'}</b>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${own?rtext(f):`계층군주 「${M[100+f].n}」 토벌 시 획득`}</small>`,own&&(on?'해제':'장착'),()=>{const o=me().hp;if(on)S.req=S.req.filter(x=>x!=f);else S.req.push(f);S.hp=Math.max(1,S.hp+Math.min(0,me().hp-o));done()},!!D||(!on&&(S.req.length>=1||(f==2&&S.cls!='mag'))))}}
+  if(tab=='bag'){head(e,'장비');el(e,`<small>${D?'장비 변경은 마을에서 할 수 있습니다.':'무기 칸(검·지팡이·방패)은 하나만 낄 수 있습니다.'}</small>`);
+   let any=false;for(const g of GEAR)for(const t of[...(S.gear[gid(g)]||[])].sort((a,b)=>b-a)){any=true;const on=wearing(g,t);el(e,`${t}티어 ${MAT[t-1]} ${g.name}${g.mage&&S.cls!='mag'?' <small>(마법사 전용)</small>':''}${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${g.text(t-1)}</small>`,on?'해제':'장착',()=>equip(g,t),!!D||(g.mage&&S.cls!='mag'))}
+   for(const n of S.num.filter(n=>item(n).slot).sort((a,b)=>a-b)){any=true;const it=item(n),on=S.ng[it.slot]==n;el(e,`No.${n} <b>${it.name}</b> <small>[넘버스 ${SN[it.slot]}]</small>${on?' <b style="color:var(--acc)">[장착]</b>':''}<br><small>${it.text}</small>${WS[n]?`<br><small style="color:var(--gold)">스킬 【${WS[n][0]}】 ${WS[n][1]}</small>`:''}`,on?'해제':'장착',()=>wearNum(n),!!D||(it.mage&&S.cls!='mag'))}
+   if(!any)el(e,'<small>보유한 장비가 없습니다. 마을의 대장장이에게 구매하세요.</small>');
+   head(e,'소지품');el(e,`골드 <span class="g">${S.gold}</span>`);el(e,`회복 물약 × ${S.pot}`);for(const[id,n]of Object.entries(S.items))if(n)el(e,`${ITEMS[id][0]} × ${n} <small>${ITEMS[id][1]}</small>`,D&&'사용',()=>useItem(id));
+   const st=Object.keys(S.corpse).sort();if(!st.length)el(e,'<small>마석 없음</small>');for(const g of st)el(e,`${g}등급 마석 × ${S.corpse[g]} <small>개당 ${M[g].gold}골드, 마을의 마석 상인에게 판매</small>`)}
+ }
+ if(!D){const b=document.createElement('button');b.textContent=`👥 캐릭터 관리 (${C.list.length}/${MAXCH})`;b.style.marginTop='16px';b.onclick=()=>{save();picking=true;ask=null;render()};e.append(b)}
+}
+function render(){
+ if(picking)return roster();
+ if(!S.cls)return create();
+ const s=me();S.hp=Math.min(S.hp,s.hp);
+ $('stat').innerHTML=`<b id="who"></b> ${cl().n} · <b>Lv.${S.lv}</b> <small>${S.lv>=MAXLV?'최대 레벨':`경험치 ${S.xp}/${need(S.lv)}`}</small><br>${D?D.f+'층':'마을'} · 체력 <b>${S.hp}/${s.hp}</b> · 공격 ${s.a} · 방어 ${s.d} · <span class="g">${S.gold}골드</span>${S.win?' · 정복자':''}<br><small>마석 ${total()}개 (6등급 ${total(6)}개)${D?.rift?' · 균열: '+D.rift.n:''}</small>`;
+ $('who').textContent=S.name;
+ $('dun').hidden=!D;const t=$('town');t.innerHTML='';
+ if(D){draw();const k=$('skills');k.innerHTML='';for(const n of skillNums()){const q=WS[n],w=D.cd['n'+n]||0,b=document.createElement('button');b.textContent=`✦ ${q[0]}`+(w?` (${w})`:'');b.title=q[1];b.disabled=w>0;b.style.borderColor='var(--gold)';b.onclick=()=>weaponSkill(n);k.append(b)}for(const g of S.eq){const q=ESK[g];if(!q)continue;const b=document.createElement('button');b.textContent=q[0]+(D.cd[g]?` (${D.cd[g]})`:'');b.title=q[1];b.disabled=D.cd[g]>0;b.onclick=()=>essSkill(g);k.append(b)}
+  if(!D.rift)for(const[f,cost,only,g]of[[1,20,0,7],[3,15,6,5]])if(D.f==f){const b=document.createElement('button');b.textContent=`${only?only+'등급':'아무'} 마석 ${cost}개 바치기 → ${g}등급 소환 (${Math.min(total(only),cost)}/${cost})`;b.disabled=total(only)<cost;b.onclick=()=>offer(cost,only,g);k.append(b)}
+  const box=$('acts');box.innerHTML='';
+  for(const id of['slash','push','guard','sp',...EXTRA[S.cls]||[]]){const[n,c,d]=id=='sp'?cl().sp:ACT[id];const w=D.cd[id]||0;const b=document.createElement('button');const mp=mpOf(id);b.innerHTML=`<b>${n}</b>${mp?` (MP ${mp})`:c?' ('+c+')':''}<br><small>${d}</small>`;if(w)b.querySelector('b').textContent+=` [대기 ${w}]`;b.disabled=(mp?D.mp<mp:D.sta<c)||w>0;b.onclick=()=>act(id);box.append(b)}
+  const f=front()[0];$('foe').innerHTML=`기력 <b>${'■'.repeat(D.sta)}${'□'.repeat(10-D.sta)}</b>${S.cls=='mag'?` · 마나 <b style="color:#6fa8ff">${D.mp}/${maxMp()}</b>`:''}${D.boost?' · 반격 준비':''}${D.hide?' · 은신 중':''}${D.rageT?` · 광전사 ${D.rageT}턴`:''}${D.ward?` · 보호 ${D.ward}회`:''}${D.incense?' · 향로':''}${D.dot?.t?` · 지속 피해 ${D.dot.t}턴`:''}<br>${f?`<canvas data-g="${f.id}" width="48" height="48" style="width:48px;display:inline-block;vertical-align:middle;image-rendering:pixelated"></canvas> 대상: ${f.lord?'♛ 계층군주':f.g+'등급'} ${M[f.id].n} ${f.hp}/${f.max}${f.charge?' <b style="color:var(--bad)">⚠ 큰 공격 예고</b>':''}${f.cast?` <b style="color:var(--bad)">✸ ${(f.msk||MSK[f.id]).n} 준비</b>`:''}`:'<small>인접한 적 없음</small>'}`;
+  const pc=$('foe').querySelector('canvas');if(pc)sprite(pc.getContext('2d'),f.id,0,0,48,M[f.id].c);
+  if(!D.rift){const f=D.f,alive=D.mon.some(m=>m.lord),b=document.createElement('button');
+   const need=Object.entries(LORD[f].cost).sort((a,b)=>b[0]-a[0]).map(([g,n])=>`${g}등급 ${Math.min(total(+g),n)}/${n}`).join(' · ');
+   b.innerHTML=`♛ ${alive?'계층군주 전투 중':'계층군주 「'+M[100+f].n+'」 소환'}${S.lords[f]?' (토벌함)':''}<br><small>마석 ${need}<br>보구: ${RELIC[f][0]}</small>`;b.disabled=alive||!lordReady(f);b.onclick=()=>summonLord();k.append(b)}
+  for(const[id,n]of Object.entries(S.items))if(n){const b=document.createElement('button');b.textContent=`${ITEMS[id][0]} (${n})`;b.title=ITEMS[id][1];b.onclick=()=>useItem(id);k.append(b)}
+  for(const n of S.num.filter(once)){const q=item(n),b=document.createElement('button');b.textContent=`No.${n} ${ONCE[q.once][0]} (일회용)`;b.title=q.text;b.onclick=()=>useNum(n);k.append(b)}
+  $('pot').textContent=`물약 마시기 (${S.pot})`;$('pot').disabled=!S.pot}
+ else{
+  head(t,'던전 입구');const r=document.createElement('div');r.className='row';for(let f=1;f<=S.max;f++){const b=document.createElement('button');b.textContent=f+'층';b.onclick=()=>{S.hp=me().hp;enter(f)};r.append(b)}t.append(r);
+  head(t,'마석 상인');let sum=0;for(const g in S.corpse){const v=Math.round(M[g].gold*((has(7)?1.08:1)+nv('gold')/100))*S.corpse[g];sum+=v;el(t,`${g}등급 마석 × ${S.corpse[g]} <small class="g">${v}골드</small>`)}
+  el(t,sum?`합계 ${sum}골드`:'<small>팔 마석이 없습니다.</small>',sum&&'모두 팔기',()=>{S.gold+=sum;S.corpse={};say(sum+'골드를 받았습니다.');done()});
+  el(t,`회복 물약 <small>체력 50% · 보유 ${S.pot}</small>`,`${20*S.max}골드`,()=>{S.gold-=20*S.max;S.pot++;done()},S.gold<20*S.max);
+  head(t,'소모품 상점');for(const[id,[n,d,c]]of Object.entries(ITEMS)){const price=c*S.max;el(t,`${n} <small>${d} · 보유 ${S.items[id]||0}</small>`,price+'골드',()=>{S.gold-=price;S.items[id]=(S.items[id]||0)+1;done()},S.gold<price)}
+  head(t,'대장장이');el(t,'<small>구매한 장비는 인벤토리 → 장비·소지품에서 장착합니다.</small>');const tabs=document.createElement('div');tabs.className='row';t.append(tabs);
+  GEAR.forEach((g,n)=>{const b=document.createElement('button');b.textContent=g.name;if(n==shop){b.style.borderColor='var(--acc)';b.style.color='var(--acc)'}b.onclick=()=>{shop=n;render()};tabs.append(b)});
+  const g=GEAR[shop];if(g.key=='w')el(t,'<small>검·지팡이·방패 중 하나만 들 수 있습니다. 지팡이는 마법사 전용입니다.</small>');
+  for(let i=0;i<6;i++){const own=owns(g,i+1),price=Math.round(PRICE[i]*g.mul);
+   el(t,`${i+1}티어 ${MAT[i]} ${g.name} <small>${g.text(i)}</small>`,own?(wearing(g,i+1)?'착용 중':'보유 중'):price+'골드',()=>{S.gold-=price;(S.gear[gid(g)]||=[]).push(i+1);say(MAT[i]+' '+g.name+' 구매 완료. 인벤토리의 장비·소지품에서 장착하세요.');done()},own||S.gold<price)}
+ }
+ inventory();
+ $('log').innerHTML=logs.join('<br>')
+}
+document.querySelectorAll('#pad button').forEach(b=>b.onclick=()=>step(...b.dataset.d.split(',').map(Number)));
+$('c').onclick=e=>{const r=e.target.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*V-5.5,y=(e.clientY-r.top)/r.height*V-5.5;if(Math.abs(x)<.5&&Math.abs(y)<.5)return step(0,0);Math.abs(x)>Math.abs(y)?step(Math.sign(x),0):step(0,Math.sign(y))};
+addEventListener('keydown',e=>{const k={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0],' ':[0,0]}[e.key];if(k&&D){e.preventDefault();step(...k)}});
+$('pot').onclick=()=>{if(S.pot){S.pot--;S.hp=Math.min(me().hp,S.hp+Math.ceil(me().hp/2));say('물약을 마셨습니다.');endTurn()}};
+const nearFoe=n=>D.mon.some(m=>Math.max(Math.abs(m.x-D.x),Math.abs(m.y-D.y))<=n);
+function recall(){
+ if(!D)return;if(D.mon.some(m=>m.lord)){say('계층군주가 있는 동안에는 귀환할 수 없습니다.');return render()}
+ if(nearFoe(1)){say('주변 1칸(대각선 포함)에 적이 있어 귀환을 시작할 수 없습니다.');return render()}
+ say('귀환 의식을 시작합니다… (1턴)');
+ for(let i=0;i<1;i++){const h=S.hp;endTurn();if(!D)return;if(S.hp<h||nearFoe(1)||D.mon.some(m=>m.lord)){say('귀환 의식이 끊겼습니다!');return render()}}
+ D=null;S.hp=me().hp;say('마을로 돌아왔습니다.');done()
+}
+$('home').onclick=recall;
+fixGearNums();say('마을에서 1층으로 들어가세요. 몬스터 위의 숫자가 등급입니다.');render();
+</script>
+
+</body></html>
